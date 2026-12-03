@@ -1,0 +1,17 @@
+services:
+  onde:
+    build: .
+    image: onde-local
+    container_name: onde
+    restart: unless-stopped
+    ports:
+      - "30800:30800"
+    environment:
+      ONDE_MUSIC_DIR: /music
+      ONDE_DATA_DIR: /data
+      ONDE_PI_PLAYER: "0"          # pas de mode enceinte dans le conteneur
+      ONDE_SCAN_INTERVAL: "300"    # scan de la bibliothèque toutes les 5 min
+      # ONDE_PASSWORD: "un-mot-de-passe"   # à activer si accès hors maison
+    volumes:
+      - /mnt/tank/media/musique:/music
+      - /mnt/tank/docker/onde/data:/data
