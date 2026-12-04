@@ -787,7 +787,7 @@ export async function playlist(el, [id]) {
   const p = await api.get(`/api/playlists/${id}`);
   const key = `playlist:${p.id}`;
   const revKey = `onde.rev.playlist:${p.id}`;
-  const rev = !!storage.get(revKey, false);
+  const rev = storage.get(revKey, true) !== false; // par défaut : dernier ajouté en haut
   if (rev) reversedKeys.add(key); else reversedKeys.delete(key);
   const shown = rev ? [...p.tracks].reverse() : p.tracks;
   const ctx = { key, label: p.name, href: `#/playlist/${p.id}`, kind: "la playlist" };
@@ -803,7 +803,7 @@ export async function playlist(el, [id]) {
     })}
     <div class="body">
       ${actionBar(key, `
-        ${p.count > 1 ? `<button class="icon-btn sm${rev ? " on" : ""}" data-act="rev" aria-label="Inverser l'ordre" title="Inverser l'ordre (du dernier au premier)">${icon("swap")}</button>` : ""}
+        ${p.count > 1 ? `<button class="icon-btn sm${rev ? " on" : ""}" data-act="rev" aria-label="Inverser l'ordre" title="${rev ? "Du dernier ajouté au premier" : "Du premier ajouté au dernier"} · cliquer pour inverser">${icon("swap")}</button>` : ""}
         ${p.count && !offline.supported ? `<button class="icon-btn sm" data-act="dl" aria-label="Télécharger" title="Télécharger la playlist (.zip)">${icon("download-circle")}</button>` : ""}
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
       ${p.tracks.length > 8 ? filterBox() : ""}
