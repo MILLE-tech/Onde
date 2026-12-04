@@ -16,6 +16,7 @@ import html as htmllib
 import json
 import logging
 import re
+import time
 import urllib.parse
 import unicodedata
 import uuid
@@ -383,18 +384,30 @@ def search_download(query: str) -> dict:
     except Exception as exc:
         log.info("comparaison des résultats échouée, repli sur une recherche simple : %s", exc)
 
-    try:
-        if picked:
-            entry_hint, source = picked
-            url = entry_hint.get("url") or entry_hint.get("webpage_url")
-            mp3, entry = _download(url or f"ytsearch1:{probe}", tmp_base)
-        else:
-            # aucun résultat assez proche : on prend quand même le 1er résultat YouTube
-            mp3, entry = _download(f"ytsearch1:{probe}", tmp_base)
-    except Exception as exc:
-        for p in tmp_base.parent.glob(tmp_base.name + "*"):
-            p.unlink(missing_ok=True)
-        raise RuntimeError(_friendly_error(exc)) from exc
+    # essais successifs : le meilleur candidat, puis une recherche YouTube fraîche — le morceau
+    # SoundCloud retourné peut être DRM-protégé (contenu label), la vidéo YouTube renvoyer un
+    # 403 passager… un seul essai ne suffit pas.
+    attempts = []
+    if picked:
+        entry_hint, source = picked
+        url = entry_hint.get("url") or entry_hint.get("webpage_url")
+        attempts.append(url or f"ytsearch1:{probe}")
+    attempts.append(f"ytsearch1:{probe}")
+
+    mp3 = entry = last = None
+    for i, url in enumerate(attempts):
+        try:
+            mp3, entry = _download(url, tmp_base)
+            break
+        except Exception as exc:
+            for p in tmp_base.parent.glob(tmp_base.name + "*"):
+                p.unlink(missing_ok=True)
+            last = exc
+            if i < len(attempts) - 1:
+                time.sleep(1.5)  # un 403 YouTube est souvent passager : on souffle avant de réessayer
+                log.info("essai %r échoué (%s) : nouvel essai via %r", url, exc, attempts[i + 1])
+    else:
+        raise RuntimeError(_friendly_error(last)) from last
 
     return _finish(mp3, entry, meta, short)
 

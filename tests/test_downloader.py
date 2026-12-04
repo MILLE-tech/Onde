@@ -275,3 +275,23 @@ def test_download_error_is_surfaced(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "yt_dlp", types.SimpleNamespace(YoutubeDL=FakeYDL))
     with pytest.raises(RuntimeError, match="anti-robot"):
         downloader._download("ytsearch1:rien", tmp_path / "essai")
+
+
+def test_download_falls_back_to_ytsearch(monkeypatch, tmp_path):
+    """Candidat SoundCloud DRM-protégé (ou 403 passager) : repli sur une recherche YouTube, pas d'échec sec."""
+    monkeypatch.setattr(downloader, "_need_ytdlp", lambda: None)
+    monkeypatch.setattr(downloader.covers, "search_meta", lambda q, limit=10: {"results": []})
+    monkeypatch.setattr(downloader, "_pick_best", lambda *a: ({"url": "sc-drm"}, "scsearch"))
+    tried = []
+
+    def dl(url, base):
+        tried.append(url)
+        if url == "sc-drm":
+            raise RuntimeError("This video is DRM protected")
+        return base.with_suffix(".mp3"), {"title": "ok"}
+
+    monkeypatch.setattr(downloader, "_download", dl)
+    monkeypatch.setattr(downloader, "_finish", lambda mp3, entry, meta, q: {"status": "added", "tried": tried})
+    res = downloader.search_download("Artiste - Titre")
+    assert tried == ["sc-drm", "ytsearch1:Artiste Titre"]
+    assert res["status"] == "added"
