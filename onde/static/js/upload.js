@@ -132,7 +132,7 @@ function parseCsv(text) {
 
 /** Titres d'un fichier .csv (export Spotify « Track Name »/« Artist Name(s) », ou liste maison) : requêtes de recherche. */
 export async function csvQueries(text) {
-  const rows = parseCsv(String(text || ""));
+  const rows = parseCsv(String(text || "").replace(/^\ufeff/, ""));
   if (!rows.length) return [];
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   const REF = /\b(?:spotify:\S+|https?:\/\/\S*open\.spotify\.com\S*)/gi;  // URI Spotify : pas un nom utilisable
@@ -149,7 +149,7 @@ export async function csvQueries(text) {
   if (t >= 0) return rows.slice(1)
     .map((r) => {
       const title = clean(r[t]);
-      const artist = clean(a >= 0 ? r[a] : "");
+      const artist = clean(a >= 0 ? r[a] : "").replace(/;\s*/g, ", ");  // « Dinos;Hamza » → « Dinos, Hamza »
       if (!title) return "";  // une ligne sans titre utilisable (juste une URI) : pas cherchable
       return artist ? `${artist} - ${title}` : title;
     })
@@ -194,7 +194,7 @@ export function isPlaylistUrl(url) {
 export function importBatch(text, opts = {}) {
   let lines = parseBatchLines(text);
   if (!lines.length) { toast("Colle au moins un titre, un par ligne", { error: true }); return 0; }
-  const MAX = 200;
+  const MAX = 1000;  // de quoi importer une grosse playlist likée d'un coup
   const truncated = lines.length > MAX;
   if (truncated) lines = lines.slice(0, MAX);
   const created = lines.map((q) => ({
@@ -531,7 +531,7 @@ export function renderImport(el, info) {
     const b = e.target.closest("[data-retry]");
     if (b) retryJob(+b.dataset.retry);
   });
-  const draw = () => { list.innerHTML = jobs.slice(0, 200).map(jobHtml).join(""); updateCancel(); };
+  const draw = () => { list.innerHTML = jobs.slice(0, 400).map(jobHtml).join(""); updateCancel(); };
   draw();
   return onJobs(draw);
 }
