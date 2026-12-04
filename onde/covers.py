@@ -285,8 +285,19 @@ def net_artist(name: str) -> dict:
                     "title": r.get("title") or "", "cover": r.get("cover_big") or r.get("cover_medium") or "",
                     "year": (r.get("release_date") or "")[:4], "kind": kind,
                 })
+            try:
+                top = deezer_api(f"https://api.deezer.com/artist/{int(best['id'])}/top?limit=12")
+                tracks = [{
+                    "source": "Deezer", "title": r.get("title") or "", "artist": (r.get("artist") or {}).get("name") or best["artist"],
+                    "album": (r.get("album") or {}).get("title") or "", "albumArtist": best["artist"],
+                    "year": "", "genre": "", "trackNo": None, "discNo": None, "duration": r.get("duration") or 0,
+                    "preview": r.get("preview") or "", "thumb": (r.get("album") or {}).get("cover_medium") or "",
+                    "cover": (r.get("album") or {}).get("cover_xl") or "",
+                } for r in (top.get("data") or [] if isinstance(top, dict) else []) if r.get("title")]
+            except Exception:
+                tracks = []
             out = {"name": best["artist"], "picture": best.get("url") or best.get("thumb") or "",
-                   "fans": best.get("fans") or 0, "albums": albums}
+                   "fans": best.get("fans") or 0, "albums": albums, "tracks": tracks}
     except Exception as exc:  # pas de réseau, quota Deezer… : la page montre quand même les titres
         log.info("fiche artiste net indisponible pour %s : %s", name, exc)
     with _net_artist_lock:

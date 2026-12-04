@@ -218,10 +218,15 @@ def test_net_artist_fiche(http):
         {"id": 2, "title": "A GHETTO CHRISTMAS CAROL!", "cover_big": "https://e-cdns.example.com/ep.jpg", "release_date": "2017-12-11", "record_type": "ep"},
         {"id": 3, "title": "Look At Me!", "cover_big": "https://e-cdns.example.com/s.jpg", "release_date": "2017-01-01", "record_type": "single"},
     ]})
+    http.routes["https://api.deezer.com/artist/4050205/top"] = httpx.Response(200, json={"data": [
+        {"id": 10, "title": "SAD!", "duration": 165, "preview": "https://e-cdns.example.com/p.mp3",
+         "artist": {"name": "XXXTentacion"}, "album": {"title": "17", "cover_medium": "https://e-cdns.example.com/med.jpg", "cover_xl": "https://e-cdns.example.com/xl.jpg"}},
+    ]})
     d = covers.net_artist("xxxtentacion")
     assert d["fans"] == 24000000
     assert d["picture"].endswith("xl.jpg")
     assert [a["kind"] for a in d["albums"]] == ["album", "ep", "single"]
+    assert [t["title"] for t in d["tracks"]] == ["SAD!"]
 
 
 def test_net_artist_inconnu_reste_vide(http):

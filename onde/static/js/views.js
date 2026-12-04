@@ -66,7 +66,7 @@ export async function home(el) {
   const topTracks = d.topTracks.length
     ? `<section class="section"><div class="sec-head"><h2>Tes titres du moment</h2></div>${trackList(d.topTracks.slice(0, 5), { ctx: { key: "top", label: "Tes titres du moment", href: "#/", kind: "tes favoris" }, head: false, added: false })}</section>` : "";
   const tabs = {
-    tout: () => `${jamHero(homeJam.state)}<div class="quick">${quick.map(qt).join("")}</div>
+    tout: () => `<div class="quick">${quick.map(qt).join("")}</div>
       ${shelf("Tes mixes", (d.mixes || []).map(mixCard))}
       ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)))}
       ${topTracks}`,
@@ -85,8 +85,8 @@ export async function home(el) {
   };
   const cur = tabs[storage.get("onde.homeTab", "tout")] ? storage.get("onde.homeTab", "tout") : "tout";
   el.innerHTML = `<div class="page">
-    ${homeSearch}
     <div class="greet-row"><h1 class="greet">${greeting()}</h1><a class="chip" href="#/stats">${icon("chart", "sm")} Tes stats</a></div>
+    ${homeSearch}
     <div class="home-tabs">
       <button class="on" data-tab="tout">Tout</button>
       <button data-tab="musique">Musique</button>
@@ -710,7 +710,8 @@ async function netArtist(el, name) {
   const [meta, wants, fiche, follows] = await Promise.all([metaP, wantsP, ficheP, followsP]);
   netWants = Array.isArray(wants) ? wants : [];
   const seen = new Set();
-  netTracks = (meta?.results || []).filter((t) => t.title && t.artist
+  const topTracks = Array.isArray(fiche?.tracks) ? fiche.tracks : [];
+  netTracks = (topTracks.length ? topTracks : (meta?.results || [])).filter((t) => t.title && t.artist
     && !seen.has(`${fold(t.title)}|${fold(t.artist)}`) && seen.add(`${fold(t.title)}|${fold(t.artist)}`));
   netArtists = [];
   for (const a of (meta?.artists || []))
