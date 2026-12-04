@@ -458,14 +458,7 @@ img { display: block; }
 .search-top { position: sticky; top: 76px; z-index: 21; margin: 0 0 28px 96px; }
 .search-cancel { display: none; background: none; border: 0; padding: 8px 4px 8px 10px; color: var(--text); font: 600 15px var(--font); cursor: pointer; }
 .search-top .search-box { flex: 1; }
-.home-search {
-  display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 9px 14px;
-  background: var(--elev-2); border-radius: 12px; box-shadow: none; color: var(--dim); text-decoration: none; font-size: 14px;
-  border: 1px solid var(--line);
-}
-.home-search .ic { color: var(--dim); flex: none; width: 16px; height: 16px; }
-.home-search:hover { background: var(--elev-2); }
-:root[data-npstyle="apple"] .home-search { border-radius: 24px; }
+.home-search { display: none; }
 .ac {
   position: absolute; top: calc(100% + 8px); left: 0; right: 0; max-width: 520px; z-index: 40; padding: 6px;
   background: var(--elev-2); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--nb-sh); display: grid; gap: 2px;
@@ -728,7 +721,6 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   height: 54px; background: color-mix(in srgb, var(--text) 7%, var(--elev));
 }
 :root[data-npstyle="apple"] .search-box input { font-size: 17px; }
-:root[data-npstyle="apple"] .home-search { height: 42px; padding: 0 14px; border-radius: 12px; font-size: 14px; }
 
 /* --- listes aérées, tuiles plus rondes */
 :root[data-npstyle="apple"] .row { height: 62px; border-radius: 12px; contain-intrinsic-size: auto 62px; }
@@ -1005,6 +997,12 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   .menu.sheet { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; max-width: none; width: 100%; border-radius: 14px 14px 0 0; padding: 8px 8px calc(12px + var(--safe-b)); max-height: 75dvh; animation: sheet-in2 .22s var(--ease); }
   @keyframes sheet-in2 { from { transform: translateY(30%); opacity: .4; } }
   .menu.sheet .mi { padding: 14px 12px; font-size: 15px; }
+
+  /* iPhone : certains contextes ne rapportent pas la zone sûre du haut — marge minimale sous la
+     caméra, sans rien changer sur Android ni sur ordinateur. */
+  @supports (-webkit-touch-callout: none) {
+    :root { --safe-t: max(min(env(safe-area-inset-top, 0px), 59px), 50px); }
+  }
 }
 
 @media (hover: none) {

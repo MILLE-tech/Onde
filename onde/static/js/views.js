@@ -26,10 +26,9 @@ export async function home(el) {
   const d = await api.get("/api/home");
   const s = d.stats;
   document.title = "Loom";
-  const homeSearch = `<a class="home-search" href="#/search" aria-label="Rechercher">${icon("search")}<span class="ell">Titres, artistes, albums… et sur internet</span></a>`;
   if (!s.tracks) {
     page.setColor(DEFAULT_C);
-    el.innerHTML = `<div class="page">${homeSearch}${emptyState("logo", "Bienvenue sur Loom",
+    el.innerHTML = `<div class="page">${emptyState("logo", "Bienvenue sur Loom",
       "Ta bibliothèque est vide. Importe tes MP3 depuis ce téléphone ou cet ordinateur : glisse-les dans la fenêtre ou choisis des fichiers.",
       `<a class="btn primary" href="#/import">${icon("upload")} Importer de la musique</a>
        <p class="dim" style="margin-top:22px;font-size:13px">Tu peux aussi copier tes dossiers dans <code>${esc(page.info?.musicDir || "~/Musique")}</code> sur le Raspberry Pi.</p>`)}</div>`;
@@ -86,7 +85,6 @@ export async function home(el) {
   const cur = tabs[storage.get("onde.homeTab", "tout")] ? storage.get("onde.homeTab", "tout") : "tout";
   el.innerHTML = `<div class="page">
     <div class="greet-row"><h1 class="greet">${greeting()}</h1><a class="chip" href="#/stats">${icon("chart", "sm")} Tes stats</a></div>
-    ${homeSearch}
     <div class="home-tabs">
       <button class="on" data-tab="tout">Tout</button>
       <button data-tab="musique">Musique</button>
