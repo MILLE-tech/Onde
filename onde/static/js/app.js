@@ -736,6 +736,10 @@ bus.addEventListener("liked", (e) => {
   if (currentRoute === "liked" && !on) router.refresh();
 });
 bus.addEventListener("playlists", () => renderSidebar());
+  bus.addEventListener("play-track", (e) => {
+    const t = e.detail;
+    if (t && t.id != null) player.playList([t.id], 0, { key: `album:${t.albumId}`, label: t.album || t.title, href: t.albumId != null ? `#/album/${t.albumId}` : "#/", kind: "l'album" });
+  });
 bus.addEventListener("library", async () => {
   renderSidebar();
   if (player.hasTrack) {
