@@ -1,5 +1,5 @@
 // Pages de l'application.
-import { api, emit, netId, cacheNetTrack } from "./api.js";
+import { api, emit, netId, cacheNetTrack, reversedKeys } from "./api.js";
 import {
   $, $$, esc, enc, icon, fmtTime, fmtLong, fmtNum, plural, cover, coverImg, likedCover, greeting, hue, debounce, isTouch, storage,
 } from "./util.js";
@@ -786,6 +786,9 @@ async function netArtist(el, name) {
 export async function playlist(el, [id]) {
   const p = await api.get(`/api/playlists/${id}`);
   const key = `playlist:${p.id}`;
+  const revKey = `onde.rev.playlist:${p.id}`;
+  const rev = !!storage.get(revKey, false);
+  if (rev) reversedKeys.add(key); else reversedKeys.delete(key);
   const ctx = { key, label: p.name, href: `#/playlist/${p.id}`, kind: "la playlist" };
   document.title = `${p.name} · Loom`;
   page.setColor(p.color || "#4a3b8a");
@@ -799,6 +802,7 @@ export async function playlist(el, [id]) {
     })}
     <div class="body">
       ${actionBar(key, `
+        ${p.count > 1 ? `<button class="icon-btn sm${rev ? " on" : ""}" data-act="rev" aria-label="Inverser l'ordre" title="Inverser l'ordre (du dernier au premier)">${icon("swap")}</button>` : ""}
         ${p.count && !offline.supported ? `<button class="icon-btn sm" data-act="dl" aria-label="Télécharger" title="Télécharger la playlist (.zip)">${icon("download-circle")}</button>` : ""}
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
       ${p.tracks.length > 8 ? filterBox() : ""}
@@ -832,6 +836,7 @@ export async function playlist(el, [id]) {
   el.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-act]");
     const act = btn?.dataset.act;
+    if (act === "rev") { storage.set(revKey, !rev); page.refresh(); }
     if (act === "edit-pl") editPlaylist(p);
     if (act === "edit-cover") {
       if (p.cover) openMenu([
@@ -900,6 +905,9 @@ export async function playlist(el, [id]) {
 // ---------------------------------------------------------------- titres likés
 export async function liked(el) {
   const tracks = await api.get("/api/liked");
+  const revKey = "onde.rev.liked";
+  const rev = !!storage.get(revKey, false);
+  if (rev) reversedKeys.add("liked"); else reversedKeys.delete("liked");
   const ctx = { key: "liked", label: "Titres likés", href: "#/liked", kind: "la playlist" };
   document.title = "Titres likés · Loom";
   page.setColor("#4b2fd8");
@@ -908,11 +916,14 @@ export async function liked(el) {
   el.innerHTML = `
     ${hero({ kind: "Playlist", title: "Titres likés", coverHtml: likedCover(), meta: `<span>${plural(tracks.length, "titre", "titres")}</span>${dur ? `<span class="sep"></span><span class="muted">${fmtLong(dur)}</span>` : ""}` })}
     <div class="body">
-      ${tracks.length ? actionBar("liked") : ""}
+      ${tracks.length > 1 ? actionBar("liked", `<button class="icon-btn sm${rev ? " on" : ""}" data-act="rev" aria-label="Inverser l'ordre" title="Inverser l'ordre (du dernier au premier)">${icon("swap")}</button>`) : ""}
       ${tracks.length > 8 ? filterBox() : ""}
       ${trackList(tracks, { ctx, added: false, empty: emptyState("heart", "Les titres que tu aimes s'affichent ici", "Clique sur le cœur à côté d'un titre pour l'ajouter.", `<a class="btn white" href="#/search">Trouver des titres</a>`) })}
     </div>`;
   bindFilter(el, tracks);
+  el.addEventListener("click", (e) => {
+    if (e.target.closest('[data-act="rev"]')) { storage.set(revKey, !rev); page.refresh(); }
+  });
 }
 
 // ---------------------------------------------------------------- tous les titres

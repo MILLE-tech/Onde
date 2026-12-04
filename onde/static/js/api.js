@@ -225,6 +225,9 @@ export async function toggleLike(id) {
   return liked;
 }
 
+// Ordre inversé (du dernier au premier) activé par vue via le bouton ⇅ (likes, playlists).
+export const reversedKeys = new Set();
+
 // Contextes lisibles (album:3, playlist:2, artist:Nom, liked, genre:Rock, tracks)
 export async function contextTracks(key) {
   const [kind, ...rest] = key.split(":");
@@ -233,11 +236,11 @@ export async function contextTracks(key) {
     case "album": { const a = await api.get(`/api/albums/${arg}`); return { tracks: a.tracks, label: a.name, href: `#/album/${arg}`, kind: "l'album" }; }
     case "track": { const r = await api.get(`/api/tracks/by-ids?ids=${arg}`); const t = r[0];
       return t ? { tracks: [t], label: t.title, href: `#/album/${t.albumId}`, kind: "le titre" } : { tracks: [], label: "", href: "#/", kind: "le titre" }; }
-    case "playlist": { const p = await api.get(`/api/playlists/${arg}`); return { tracks: p.tracks, label: p.name, href: `#/playlist/${arg}`, kind: "la playlist" }; }
+    case "playlist": { const p = await api.get(`/api/playlists/${arg}`); return { tracks: reversedKeys.has(key) ? [...p.tracks].reverse() : p.tracks, label: p.name, href: `#/playlist/${arg}`, kind: "la playlist" }; }
     case "artist": { const a = await api.get(`/api/artists/${encodeURIComponent(arg)}`); return { tracks: a.tracks, label: a.name, href: `#/artist/${encodeURIComponent(arg)}`, kind: "l'artiste" }; }
     case "genre": { const g = await api.get(`/api/genres/${encodeURIComponent(arg)}`); return { tracks: g.tracks, label: g.name, href: `#/genre/${encodeURIComponent(arg)}`, kind: "le genre" }; }
     case "recent": { const r = await api.get("/api/recent"); return { tracks: r.tracks, label: "Écoutés récemment", href: "#/stats", kind: "l'historique" }; }
-    case "liked": return { tracks: await api.get("/api/liked"), label: "Titres likés", href: "#/liked", kind: "la playlist" };
+    case "liked": { const liked = await api.get("/api/liked"); return { tracks: reversedKeys.has("liked") ? [...liked].reverse() : liked, label: "Titres likés", href: "#/liked", kind: "la playlist" }; }
     case "smart": { const p = await api.get(`/api/smart/${arg}`); return { tracks: p.tracks, label: p.name, href: `#/smart/${arg}`, kind: "la playlist" }; }
     case "mix": {
       const [mkind, ...margs] = arg.split(":");
