@@ -66,6 +66,16 @@ img { display: block; }
 #player { grid-area: player; }
 #tabbar { display: none; }
 
+/* résultat internet : bouton « télécharger et aimer » sur la pochette */
+.cv .net-like {
+  position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%;
+  border: none; background: #000000a8; color: #fff; display: flex; align-items: center;
+  justify-content: center; cursor: pointer; padding: 0;
+}
+.cv .net-like .ic { width: 16px; height: 16px; }
+.cv .net-like.done { color: var(--accent, #ff5c72); }
+.cv .net-like[disabled] { opacity: .65; }
+
 /* scrollbars */
 #main, .lib-list, #queue-panel, .np-side, .modal-body, .menu {
   scrollbar-width: thin; scrollbar-color: #ffffff30 transparent;
