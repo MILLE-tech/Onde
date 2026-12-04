@@ -789,6 +789,7 @@ export async function playlist(el, [id]) {
   const revKey = `onde.rev.playlist:${p.id}`;
   const rev = !!storage.get(revKey, false);
   if (rev) reversedKeys.add(key); else reversedKeys.delete(key);
+  const shown = rev ? [...p.tracks].reverse() : p.tracks;
   const ctx = { key, label: p.name, href: `#/playlist/${p.id}`, kind: "la playlist" };
   document.title = `${p.name} · Loom`;
   page.setColor(p.color || "#4a3b8a");
@@ -806,14 +807,14 @@ export async function playlist(el, [id]) {
         ${p.count && !offline.supported ? `<button class="icon-btn sm" data-act="dl" aria-label="Télécharger" title="Télécharger la playlist (.zip)">${icon("download-circle")}</button>` : ""}
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
       ${p.tracks.length > 8 ? filterBox() : ""}
-      <div id="pl-tracks">${trackList(p.tracks, { ctx, added: true, sortable: true, playlistId: p.id })}</div>
+      <div id="pl-tracks">${trackList(shown, { ctx, added: true, sortable: true, playlistId: p.id })}</div>
       <section class="section" style="margin-top:32px">
         <div class="sec-head"><h2>${p.count ? "Ajouter des titres" : "Trouvons quelque chose pour ta playlist"}</h2></div>
         <label class="search-box" style="margin-bottom:12px">${icon("search")}<input id="pl-add" placeholder="Chercher des titres ou des albums" autocomplete="off"></label>
         <div id="pl-add-res"></div>
       </section>
     </div>`;
-  bindFilter(el, p.tracks);
+  bindFilter(el, shown);
   const tl = $("#pl-tracks .tl", el);
   if (tl) {
     makeSortable(tl, {
@@ -908,6 +909,7 @@ export async function liked(el) {
   const revKey = "onde.rev.liked";
   const rev = !!storage.get(revKey, false);
   if (rev) reversedKeys.add("liked"); else reversedKeys.delete("liked");
+  const shown = rev ? [...tracks].reverse() : tracks;
   const ctx = { key: "liked", label: "Titres likés", href: "#/liked", kind: "la playlist" };
   document.title = "Titres likés · Loom";
   page.setColor("#4b2fd8");
@@ -918,9 +920,9 @@ export async function liked(el) {
     <div class="body">
       ${tracks.length > 1 ? actionBar("liked", `<button class="icon-btn sm${rev ? " on" : ""}" data-act="rev" aria-label="Inverser l'ordre" title="Inverser l'ordre (du dernier au premier)">${icon("swap")}</button>`) : ""}
       ${tracks.length > 8 ? filterBox() : ""}
-      ${trackList(tracks, { ctx, added: false, empty: emptyState("heart", "Les titres que tu aimes s'affichent ici", "Clique sur le cœur à côté d'un titre pour l'ajouter.", `<a class="btn white" href="#/search">Trouver des titres</a>`) })}
+      ${trackList(shown, { ctx, added: false, empty: emptyState("heart", "Les titres que tu aimes s'affichent ici", "Clique sur le cœur à côté d'un titre pour l'ajouter.", `<a class="btn white" href="#/search">Trouver des titres</a>`) })}
     </div>`;
-  bindFilter(el, tracks);
+  bindFilter(el, shown);
   el.addEventListener("click", (e) => {
     if (e.target.closest('[data-act="rev"]')) { storage.set(revKey, !rev); page.refresh(); }
   });
