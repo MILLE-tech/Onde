@@ -326,6 +326,35 @@ def _lookup_meta(query: str, parts: list[str] | None = None) -> dict | None:
     return None
 
 
+def resolve_stream(query: str, ref_title: str = "", ref_artist: str = "", ref_duration: float | None = None) -> dict:
+"""Trouve le meilleur résultat pour `query` (même logique qu'un import) et renvoie une URL
+    de flux audio à lire en direct — rien n'est téléchargé ni rangé dans la bibliothèque."""
+    _need_ytdlp()
+    parsed = clean.parse(query)
+    probe = " ".join(parsed.parts) or (query or "").strip()
+    entry = None
+    try:
+        picked = _pick_best(probe, ref_title or "", ref_artist or "", ref_duration)
+        if picked:
+            entry = picked[0]
+    except Exception as exc:
+        log.info("comparaison des résultats impossible, repli simple : %s", exc)
+    webpage = None
+    if entry:
+        webpage = entry.get("webpage_url") or entry.get("url")
+    if not webpage:
+        webpage = f"ytsearch1:{probe}"
+    opts = _base_opts()
+    import yt_dlp
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(webpage, download=False)
+    if isinstance(info, dict) and "entries" in info:
+        info = (info.get("entries") or [None])[0]
+    if not info or not info.get("url"):
+        raise RuntimeError("aucun flux audio trouvé pour ce titre")
+    return {"url": info["url"], "title": info.get("title") or ref_title,
+            "duration": info.get("duration") or ref_duration}
+
 def search_download(query: str) -> dict:
     """Cherche `query` en ligne (métadonnées + audio) et importe le meilleur résultat trouvé."""
     query = (query or "").strip()
