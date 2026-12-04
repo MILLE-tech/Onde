@@ -69,9 +69,8 @@ def _base_opts(**extra) -> dict:
         "ignoreerrors": "only_download",
         "socket_timeout": 20,
         "retries": 3,
-        # client "android" : contourne souvent la vérification anti-robot de YouTube
-        # (page web bloquée sans connexion) sans avoir besoin de cookies de connexion.
-        "extractor_args": {"youtube": {"player_client": ["android", "web"]}},
+        # clients par défaut de yt-dlp : l'équipe les maintient à jour au fil des blocages
+        # YouTube (le forçage « android » ne passe plus depuis l'obligation de PO Token).
         **extra,
     }
     if config.FFMPEG:
