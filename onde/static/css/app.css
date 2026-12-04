@@ -45,6 +45,7 @@
    Corail nuit — 7 couleurs d'accent, chacune en sombre et en clair
    (Réglages → Apparence : corail, lagon, lavande, ambre, sakura, océan, sauge)
    -------------------------------------------------------------------------- */
+html[data-accent="spotify"] { --ac: 29 185 84;   --ac2: 30 215 96;  --on-ac: 4 34 16; }
 html[data-accent="corail"]  { --ac: 255 106 61;  --ac2: 240 95 82;  --on-ac: 26 10 4; }
 html[data-accent="lagon"]   { --ac: 47 212 196;  --ac2: 32 168 190; --on-ac: 4 32 30; }
 html[data-accent="lavande"] { --ac: 167 139 250; --ac2: 142 112 255; --on-ac: 22 15 40; }
@@ -68,6 +69,7 @@ html[data-mode="light"] {
   --sh2: #ffffff;
   color-scheme: light;
 }
+html[data-mode="light"][data-accent="spotify"] { --ac: 16 132 58;  --ac2: 10 110 46;  --on-ac: 244 252 246; }
 html[data-mode="light"][data-accent="corail"]  { --ac: 232 73 42;  --ac2: 200 60 30; --on-ac: 250 246 238; }
 html[data-mode="light"][data-accent="lagon"]   { --ac: 14 148 136; --ac2: 10 120 112; --on-ac: 250 246 238; }
 html[data-mode="light"][data-accent="lavande"] { --ac: 109 79 216; --ac2: 90 62 190; --on-ac: 250 246 238; }
@@ -221,14 +223,32 @@ img { display: block; }
 .play-btn.huge { width: 68px; height: 68px; }
 .play-btn.huge .ic { width: 30px; height: 30px; }
 
-/* ---------------------------------------------------------------- accueil : onglets + Jam du soir */
-.home-tabs { display: flex; gap: 10px; margin: -6px 0 18px; }
-.home-tabs button { background: var(--panel); color: var(--muted); font-size: 14px; font-weight: 600;
+/* ---------------------------------------------------------------- accueil : en-tête Spotify + onglets + Jam du soir */
+.sp-head { display: flex; align-items: center; gap: 12px; margin: -2px 0 16px; }
+.sp-av { width: 38px; height: 38px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: linear-gradient(135deg, rgb(var(--ac)), rgb(var(--ac2))); color: var(--on-ac);
+  font-size: 15px; font-weight: 800; }
+.sp-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 16px;
+  border-radius: 999px; background: var(--elev-2); border: 1px solid var(--line); color: var(--muted);
+  font-size: 14px; font-weight: 600; }
+.sp-search:hover { background: var(--elev); color: var(--text); }
+.sp-search .ic { width: 18px; height: 18px; }
+.wrapped { display: flex; align-items: center; gap: 14px; margin: 0 0 22px; padding: 16px 18px; border-radius: 16px;
+  background: linear-gradient(120deg, #3a0f6b, #b4136c 48%, #f57c00 96%); color: #fff;
+  box-shadow: var(--nb-sh); }
+.wrapped .w-year { font-size: 27px; font-weight: 900; letter-spacing: -.02em; flex: none;
+  background: linear-gradient(180deg, #fff, #ffe082); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wrapped .w-tx { flex: 1; min-width: 0; display: grid; }
+.wrapped .w-tx b { font-size: 16px; }
+.wrapped .w-tx span { font-size: 13px; opacity: .85; }
+.wrapped .w-go { opacity: .9; }
+.home-tabs { display: flex; gap: 10px; margin: 0 0 18px; }
+.home-tabs button { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font-size: 14px; font-weight: 600;
   padding: 8px 16px; border-radius: 99px; cursor: pointer; white-space: nowrap;
-  box-shadow: var(--nb-sh); transition: box-shadow .2s, transform .15s, color .2s; }
-.home-tabs button:hover { color: var(--text); }
+  transition: background .2s, transform .15s, color .2s; }
+.home-tabs button:hover { background: color-mix(in srgb, var(--text) 16%, transparent); }
 .home-tabs button:active { transform: scale(.96); }
-.home-tabs button.on { box-shadow: var(--nb-in); color: var(--accent); }
+.home-tabs button.on { background: var(--text); color: #000; }
 .jam-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; padding: 14px; border-radius: 16px;
   background: var(--panel); box-shadow: var(--nb-sh); }
 .jam-hero .jh-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; flex: none;

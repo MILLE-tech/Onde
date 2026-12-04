@@ -15,7 +15,8 @@
 // Thème appliqué avant la première peinture (Réglages → Apparence) : pas de flash au chargement.
 (() => {
   try {
-    const accent = localStorage.getItem("onde.accent") || "corail";
+    const saved = localStorage.getItem("onde.accent");
+    const accent = saved && saved !== "corail" ? saved : "spotify"; // corail : ancien défaut → vert Spotify
     const mode = localStorage.getItem("onde.mode") || "auto";
     const light = mode === "light" || (mode === "auto" && matchMedia("(prefers-color-scheme: light)").matches);
     document.documentElement.dataset.accent = accent;

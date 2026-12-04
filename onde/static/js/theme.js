@@ -6,12 +6,12 @@ const ACCENT_KEY = "onde.accent";
 const NPSTYLE_KEY = "onde.npstyle";
 
 export const ACCENTS = [
-  ["corail", "Corail"], ["lagon", "Lagon"], ["lavande", "Lavande"], ["ambre", "Ambre"],
+  ["spotify", "Spotify"], ["corail", "Corail"], ["lagon", "Lagon"], ["lavande", "Lavande"], ["ambre", "Ambre"],
   ["sakura", "Sakura"], ["ocean", "Océan"], ["sauge", "Sauge"],
 ];
 
 export const ACCENT_HEX = {
-  corail: "#ff7a6e", lagon: "#37c7d6", lavande: "#a48bff", ambre: "#ffb454",
+  spotify: "#1db954", corail: "#ff7a6e", lagon: "#37c7d6", lavande: "#a48bff", ambre: "#ffb454",
   sakura: "#ff9ec4", ocean: "#4f8dff", sauge: "#8fcfa0",
 };
 
@@ -19,9 +19,12 @@ const media = matchMedia("(prefers-color-scheme: light)");
 
 export function applyTheme() {
   const root = document.documentElement;
-  const accent = localStorage.getItem(ACCENT_KEY) || "corail";
+  // « corail » était l'ancien accent par défaut : ceux qui ne l'avaient pas choisi
+  // consciemment passent au vert Spotify (nouveau défaut).
+  const saved = localStorage.getItem(ACCENT_KEY);
+  const accent = saved && ACCENT_HEX[saved] && saved !== "corail" ? saved : "spotify";
   const mode = localStorage.getItem(MODE_KEY) || "auto";
-  root.dataset.accent = ACCENT_HEX[accent] ? accent : "corail";
+  root.dataset.accent = ACCENT_HEX[accent] ? accent : "spotify";
   root.dataset.mode = mode === "auto" ? (media.matches ? "light" : "dark") : mode;
   root.dataset.npstyle = localStorage.getItem(NPSTYLE_KEY) === "apple" ? "apple" : "spotify";
   let meta = document.querySelector('meta[name="theme-color"]');
@@ -33,7 +36,8 @@ export function mode() {
 }
 
 export function accent() {
-  return localStorage.getItem(ACCENT_KEY) || "corail";
+  const saved = localStorage.getItem(ACCENT_KEY);
+  return saved && ACCENT_HEX[saved] && saved !== "corail" ? saved : "spotify";
 }
 
 export function setMode(value) {

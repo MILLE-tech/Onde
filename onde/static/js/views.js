@@ -12,7 +12,7 @@ import { openMenu, makeSortable, toast, toastError, openModal } from "./ui.js";
 import { renderImport } from "./upload.js";
 import { askTrack } from "./asks.js";
 import { publicBase, copy } from "./profiles.js";
-import { canImport, isAdmin } from "./profiles.js";
+import { canImport, isAdmin, currentUser } from "./profiles.js";
 import { offline } from "./offline.js";
 import { smartCard, newSmartCard } from "./smart.js";
 
@@ -64,8 +64,12 @@ export async function home(el) {
     <span class="jh-go">${icon("next")}</span></a>`;
   const topTracks = d.topTracks.length
     ? `<section class="section"><div class="sec-head"><h2>Tes titres du moment</h2></div>${trackList(d.topTracks.slice(0, 5), { ctx: { key: "top", label: "Tes titres du moment", href: "#/", kind: "tes favoris" }, head: false, added: false })}</section>` : "";
+  const wrapped = `<a class="wrapped" href="#/stats"><span class="w-year">${new Date().getFullYear()}</span>
+    <span class="w-tx"><b>Tes sons de l'année</b><span>Ta saison musicale, chiffres à l'appui</span></span>
+    <span class="w-go">${icon("next")}</span></a>`;
   const tabs = {
     tout: () => `<div class="quick">${quick.map(qt).join("")}</div>
+      ${wrapped}
       ${shelf("Tes mixes", (d.mixes || []).map(mixCard))}
       ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)))}
       ${topTracks}`,
@@ -84,7 +88,7 @@ export async function home(el) {
   };
   const cur = tabs[storage.get("onde.homeTab", "tout")] ? storage.get("onde.homeTab", "tout") : "tout";
   el.innerHTML = `<div class="page">
-    <div class="greet-row"><h1 class="greet">${greeting()}</h1><a class="chip" href="#/stats">${icon("chart", "sm")} Tes stats</a></div>
+    <div class="sp-head"><a class="sp-av" href="#/settings" aria-label="Ton profil">${esc((currentUser().name || "L")[0].toUpperCase())}</a><a class="sp-search" href="#/search">${icon("search")}<span>Que veux-tu écouter ?</span></a></div>
     <div class="home-tabs">
       <button class="on" data-tab="tout">Tout</button>
       <button data-tab="musique">Musique</button>
