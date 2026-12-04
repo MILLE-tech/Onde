@@ -79,7 +79,6 @@ export async function search(el, [raw = ""]) {
   const out = $("#sr", el);
   const run = async (text) => {
     const token = ++searchSeq;
-    stopPreview();
     const url = text.trim() ? `#/search/${enc(text)}` : "#/search";
     if (location.hash !== url) history.replaceState(null, "", url);
     if (!text.trim()) {
