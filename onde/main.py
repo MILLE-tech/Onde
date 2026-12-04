@@ -1358,6 +1358,19 @@ def liked():
     return J([M.track(r) for r in rows])
 
 
+# (déclarée avant /api/liked/{tid} : sinon « order » serait pris pour un id)
+@app.put("/api/liked/order")
+def liked_order(body: dict = Body(...)):
+    """Redonne des dates de like décroissantes dans l'ordre fourni (le 1er id = le plus récent).
+    Sert aux imports CSV : les téléchargements finissent dans le désordre, on remet l'ordre du fichier."""
+    ids = _ints(body.get("ids"), 2000, "liste de titres attendue")
+    uid = users.uid()
+    base = time.time()
+    for i, tid in enumerate(ids):
+        db.x("UPDATE likes SET liked_at=? WHERE user_id=? AND track_id=?", base - i, uid, tid)
+    return {"ok": True}
+
+
 @app.put("/api/liked/{tid}")
 def like(tid: int):
     _track_row(tid)

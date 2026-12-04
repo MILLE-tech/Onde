@@ -253,6 +253,9 @@ async function finalizeGroup(g) {
   const ids = g.order.map((jid) => g.ids.get(jid)).filter((t) => t && !seen.has(t) && seen.add(t));
   const { like, playlist } = g.opts;
   if (like && ids.length) {
+    // les téléchargements finissent dans le désordre : on redonne les dates de like dans l'ordre du fichier
+    // (1re ligne du CSV = like le plus récent, comme l'affichage de Spotify)
+    await api.put("/api/liked/order", { ids }).catch(() => {});
     toast(`${ids.length} titre${ids.length > 1 ? "s" : ""} mis${ids.length > 1 ? "s" : ""} dans les Likés ♡`);
   }
   if (playlist) {
