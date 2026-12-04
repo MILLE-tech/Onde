@@ -631,7 +631,6 @@ function toggleQueue() {
   queuePanel.hidden = !queuePanel.hidden;
   $$(".p-queue, .np-queue-btn").forEach((b) => b.classList.toggle("on", !queuePanel.hidden));
   if (!queuePanel.hidden) renderQueueInto(queuePanel);
-  storage.set("onde.queue", !queuePanel.hidden && !isMobile());
 }
 
 // ======================================================================== lecteur plein écran
@@ -895,7 +894,6 @@ document.addEventListener("keydown", (e) => {
   await player.init();
   if (info && reachable !== false) player.connectPi(info.pi);
   renderTrack(); renderState(); renderTime(); renderSleep();
-  if (storage.get("onde.queue", false) && !isMobile()) toggleQueue();
   renderSidebar();
   router.go();
   appStarted = true;

@@ -563,6 +563,11 @@ export async function artist(el, [raw]) {
   page.setTopTitle(d.name, key);
   let expanded = false;
   const allIds = d.tracks.map((t) => t.id);
+  // Discographie façon Spotify : albums d'un côté, EP et singles de l'autre.
+  const albums = d.albums.filter((a) => !a.single && a.count > 6);
+  const eps = d.albums.filter((a) => !a.single && a.count > 3 && a.count <= 6);
+  const singles = d.albums.filter((a) => a.single || a.count <= 3);
+  const yearSub = (a) => (a.year ? `${a.year}` : "");
   el.innerHTML = `
     ${hero({
       kind: "Artiste", title: d.name, round: true, editable: isAdmin(),
@@ -576,8 +581,10 @@ export async function artist(el, [raw]) {
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
       <section class="section"><div class="sec-head"><h2>Populaires</h2></div><div id="pop"></div>
         ${d.tracks.length > 5 ? `<button class="btn ghost sm" id="more-pop" style="margin:8px 0 0 2px">Voir plus</button>` : ""}</section>
-      ${shelf("Discographie", d.albums.map((a) => albumCard(a, `${a.year || ""}${a.year ? " • " : ""}${a.single ? "Singles" : a.count <= 3 ? "Single" : "Album"}`)))}
-      ${shelf("Apparaît sur", d.appears.map((a) => albumCard(a)))}
+      ${albums.length ? shelf("Albums", albums.map((a) => albumCard(a, yearSub(a)))) : ""}
+      ${eps.length ? shelf("EP", eps.map((a) => albumCard(a, yearSub(a)))) : ""}
+      ${singles.length ? shelf("Singles", singles.map((a) => albumCard(a, yearSub(a)))) : ""}
+      ${d.appears.length ? shelf("Apparaît sur", d.appears.map((a) => albumCard(a))) : ""}
     </div>`;
   const pop = $("#pop", el);
   const drawPop = () => {
