@@ -137,7 +137,8 @@ export async function csvQueries(text) {
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   const REF = /\b(?:spotify:\S+|https?:\/\/\S*open\.spotify\.com\S*)/gi;  // URI Spotify : pas un nom utilisable
   const REF_HEAD = /uri|url|link|\bid\b/;
-  const clean = (s) => String(s || "").replace(REF, "").replace(/\s+/g, " ").trim();
+  const NULLISH = /^(?:undefined|null|n\/a|nan|none)$/i;  // Exportify écrit « undefined » pour un titre retiré de Spotify
+  const clean = (s) => { const v = String(s || "").replace(REF, "").replace(/\s+/g, " ").trim(); return NULLISH.test(v) ? "" : v; };
   const col = (names) => {
     const heads = rows[0].map(norm);
     let i = heads.findIndex((h) => !REF_HEAD.test(h) && names.includes(h));

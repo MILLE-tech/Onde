@@ -234,6 +234,7 @@ export function hero({ kind, title, coverHtml, round = false, meta = "", desc = 
   const len = (title || "").length;
   const size = len > 42 ? "xlong" : len > 20 ? "long" : "";
   return `<header class="hero">
+    <span class="hero-blur" aria-hidden="true">${coverHtml}</span>
     <div class="hero-cover${round ? " round" : ""}${editable ? " editable" : ""}"${editable ? ' data-act="edit-cover" role="button" tabindex="0" aria-label="Changer la pochette"' : ""}>
       ${coverHtml}${editable ? `<div class="edit-hint">${icon("image")}<span>Changer la pochette</span></div>` : ""}
     </div>

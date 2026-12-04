@@ -674,6 +674,47 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
 :root[data-npstyle="apple"] .np-controls { justify-content: space-around; }
 :root[data-npstyle="apple"] .np-controls .play-btn.huge { background: none; box-shadow: none; color: var(--text); }
 :root[data-npstyle="apple"] .np-controls .play-btn.huge .ic { width: 40px; height: 40px; }
+
+/* --- topbar : titre centré, voile translucide plus profond */
+:root[data-npstyle="apple"] .top-title {
+  position: absolute; left: 96px; right: 96px; flex: none; justify-content: center; overflow: hidden;
+}
+:root[data-npstyle="apple"] #topbar.solid {
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
+  backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6);
+}
+
+/* --- en-têtes playlists / albums : pochette floutée en fond, comme le lecteur */
+.hero { position: relative; }
+.hero-blur { display: none; }
+:root[data-npstyle="apple"] .hero {
+  overflow: hidden; background: linear-gradient(#00000026, #000000a6);
+}
+:root[data-npstyle="apple"] .hero-blur {
+  display: block; position: absolute; inset: -48px; z-index: 0;
+  filter: blur(64px) saturate(1.5) brightness(.72); opacity: .6; pointer-events: none;
+}
+:root[data-npstyle="apple"] .hero-blur img, :root[data-npstyle="apple"] .hero-blur .ph,
+:root[data-npstyle="apple"] .hero-blur .mosaic { width: 100%; height: 100%; object-fit: cover; }
+:root[data-npstyle="apple"] .hero > *:not(.hero-blur) { position: relative; z-index: 1; }
+:root[data-npstyle="apple"] .hero-cover { border-radius: 12px; box-shadow: 0 14px 44px #000000a0; }
+
+/* --- gros champ de recherche rond (accueil + page recherche) */
+:root[data-npstyle="apple"] .search-box {
+  height: 54px; background: color-mix(in srgb, var(--text) 7%, var(--elev));
+}
+:root[data-npstyle="apple"] .search-box input { font-size: 17px; }
+:root[data-npstyle="apple"] .home-search { height: 54px; padding: 0 20px; border-radius: 99px; font-size: 16px; }
+
+/* --- listes aérées, tuiles plus rondes */
+:root[data-npstyle="apple"] .row { height: 62px; border-radius: 12px; contain-intrinsic-size: auto 62px; }
+:root[data-npstyle="apple"] .row .t1 { font-size: 16px; }
+:root[data-npstyle="apple"] .tl-head { border-bottom-color: var(--line); }
+:root[data-npstyle="apple"] .card { border-radius: 16px; }
+:root[data-npstyle="apple"] .qt { border-radius: 14px; }
+:root[data-npstyle="apple"] .genre { border-radius: 16px; }
+:root[data-npstyle="apple"] .settings-card { border-radius: 20px; }
+:root[data-npstyle="apple"] .hero-title { letter-spacing: -.03em; }
 #np {
   position: fixed; inset: 0; height: 100vh; height: 100dvh; z-index: 60; background: var(--bg); color: var(--text);
   animation: np-in .32s var(--ease);
@@ -886,6 +927,13 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
     box-shadow: var(--nb-sh);
   }
   #player.is-empty { display: none; }
+  :root[data-npstyle="apple"] #player {
+    background: color-mix(in srgb, var(--panel) 62%, transparent);
+    backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5);
+    box-shadow: 0 10px 34px #00000070;
+  }
+  :root[data-npstyle="apple"] .pl-cover { border-radius: 8px; }
+  :root[data-npstyle="apple"] .top-title { left: 48px; right: 48px; }
   .pl-left { flex: 1; gap: 10px; }
   .pl-cover { width: 44px; height: 44px; border-radius: 4px; }
   .pl-meta .p-title { font-size: 13px; }
@@ -907,6 +955,11 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   #tabbar {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 8px 8px calc(14px + var(--safe-b));
     background: var(--bg);
+  }
+  :root[data-npstyle="apple"] #tabbar {
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+    backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5);
+    border-top: 1px solid var(--line);
   }
   #tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted); padding-top: 8px; }
   #tabbar a .ic { width: 23px; height: 23px; }
