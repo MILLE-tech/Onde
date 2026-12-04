@@ -154,6 +154,7 @@ export async function search(el, [raw = ""]) {
     <div id="sr"></div></div>`;
   const input = $("#q", el);
   const out = $("#sr", el);
+  let netResults = [];
   const run = async (text) => {
     const token = ++searchSeq;
     const url = text.trim() ? `#/search/${enc(text)}` : "#/search";
@@ -164,15 +165,23 @@ export async function search(el, [raw = ""]) {
       out.innerHTML = browseHtml(genres);
       return;
     }
-    const r = await api.get(`/api/search?q=${enc(text)}`);
+    const [r, net] = await Promise.all([
+      api.get(`/api/search?q=${enc(text)}`),
+      api.get(`/api/search/net?q=${enc(text)}`).catch(() => ({ results: [] })),
+    ]);
     if (token !== searchSeq) return;
-    out.innerHTML = (r.shortened ? `<p class="suggest">Recherche raccourcie : « <b>${esc(r.shortened)}</b> »</p>` : "") + (r.suggestion ? `<p class="suggest">Résultats pour « <b>${esc(r.suggestion)}</b> » — aucun résultat exact pour « ${esc(text)} ».</p>` : "") + resultsHtml(r, r.suggestion || text)
+    netResults = (net.results || []).slice(0, 12);
+    out.innerHTML = (netResults.length ? shelf("Sur internet", netResults.map(netCard)) : "") + (r.shortened ? `<p class="suggest">Recherche raccourcie : « <b>${esc(r.shortened)}</b> »</p>` : "") + (r.suggestion ? `<p class="suggest">Résultats pour « <b>${esc(r.suggestion)}</b> » — aucun résultat exact pour « ${esc(text)} ».</p>` : "") + resultsHtml(r, r.suggestion || text)
       + `<div class="ask-cta listener-only"><div><b>Pas le bon titre ?</b><p class="muted">Demande « ${esc(text.trim())} » à l'admin : il l'ajoute à la bibliothèque (ou la mini IA décide au bout de 5 min).</p></div>
         <button class="btn white" data-ask-q="${esc(text.trim())}">${icon("upload")} Demander ce titre</button></div>`;
     flushLists(out);
     renderNet(out, r, text, token);
   };
   out.addEventListener("click", async (e) => {
+    const nb = e.target.closest("[data-net-play]");
+    if (nb) { e.preventDefault(); e.stopPropagation(); netPlay(nb); return; }
+    const lb = e.target.closest("[data-net-like]");
+    if (lb) { e.preventDefault(); e.stopPropagation(); netLike(lb); return; }
     const b = e.target.closest("[data-ask-q]");
     if (!b) return;
     b.disabled = true;
