@@ -370,21 +370,6 @@ img { display: block; }
 .hero-meta a:hover { text-decoration: underline; }
 .hero-meta .avatar { width: 24px; height: 24px; border-radius: 50%; overflow: hidden; }
 .hero-meta .muted { color: #ffffffb0; }
-
-/* --- en-tête artiste : photo pleine largeur, comme Spotify */
-.hero.banner { min-height: 400px; padding: 120px 32px 28px; }
-.hero.banner .hero-blur { display: none; }
-.hero.banner .hero-cover {
-  position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; z-index: 0;
-}
-.hero.banner .hero-cover img, .hero.banner .hero-cover .ph, .hero.banner .hero-cover .mosaic {
-  width: 100%; height: 100%; object-fit: cover; object-position: center 18%;
-}
-.hero.banner::after {
-  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background: linear-gradient(#00000042, transparent 34%), linear-gradient(transparent, #000000ba 86%);
-}
-.hero.banner .hero-info { position: relative; z-index: 1; }
 .disc-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .body { padding: 0 24px 32px; background: linear-gradient(color-mix(in srgb, var(--c) 32%, var(--panel)), var(--panel) 240px); }
 .actions { display: flex; align-items: center; gap: 22px; padding: 24px 0; }
@@ -720,6 +705,22 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
 :root[data-npstyle="apple"] .hero-blur .mosaic { width: 100%; height: 100%; object-fit: cover; }
 :root[data-npstyle="apple"] .hero > *:not(.hero-blur) { position: relative; z-index: 1; }
 :root[data-npstyle="apple"] .hero-cover { border-radius: 12px; box-shadow: 0 14px 44px #000000a0; }
+
+/* --- en-tête artiste : photo pleine largeur, comme Spotify (après la peau Apple : mêmes
+   spécificités, donc l'ordre décide — le banner doit gagner sur le flou Apple) */
+.hero.banner { min-height: 320px; padding: 110px 32px 26px; }
+.hero.banner .hero-blur { display: none; }
+.hero.banner .hero-cover {
+  position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; z-index: 0;
+}
+.hero.banner .hero-cover img, .hero.banner .hero-cover .ph, .hero.banner .hero-cover .mosaic {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 25%;
+}
+.hero.banner::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(#00000048, transparent 34%), linear-gradient(transparent, #000000c2 86%);
+}
+.hero.banner .hero-info { position: relative; z-index: 1; }
 
 /* --- gros champ de recherche rond (accueil + page recherche) */
 :root[data-npstyle="apple"] .search-box {

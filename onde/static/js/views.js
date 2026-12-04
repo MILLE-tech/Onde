@@ -573,8 +573,8 @@ export async function artist(el, [raw]) {
   let expanded = false;
   const allIds = d.tracks.map((t) => t.id);
   // Discographie façon Spotify : onglets Sorties populaires / Albums / Singles et EP.
-  const albums = d.albums.filter((a) => !a.single && a.count > 6);
-  const singlesEp = d.albums.filter((a) => a.single || a.count <= 6);
+  const albums = d.albums.filter((a) => !a.single);
+  const singlesEp = d.albums.filter((a) => a.single);
   const yearSub = (a) => (a.year ? `${a.year}` : "");
   const card = (a) => albumCard(a, yearSub(a));
   const disc = { all: d.albums.map(card), albums: albums.map(card), singles: singlesEp.map(card) };
@@ -600,7 +600,7 @@ export async function artist(el, [raw]) {
     </div>`;
   const pop = $("#pop", el);
   const drawPop = () => {
-    pop.innerHTML = trackList(d.tracks.slice(0, expanded ? 30 : 5), { ctx, head: false, numbered: false, allIds, album: false, plays: true });
+    pop.innerHTML = trackList(expanded ? d.tracks : d.tracks.slice(0, 5), { ctx, head: false, numbered: false, allIds, album: false, plays: true });
   };
   drawPop();
   $("#more-pop", el)?.addEventListener("click", (e) => {
