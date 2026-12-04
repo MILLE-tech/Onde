@@ -102,6 +102,8 @@ export async function search(el, [raw = ""]) {
   out.addEventListener("click", async (e) => {
     const nb = e.target.closest("[data-net-play]");
     if (nb) { e.preventDefault(); e.stopPropagation(); netPlay(nb); return; }
+    const lb = e.target.closest("[data-net-like]");
+    if (lb) { e.preventDefault(); e.stopPropagation(); netLike(lb); return; }
     const b = e.target.closest("[data-ask-q]");
     if (!b) return;
     b.disabled = true;
@@ -112,36 +114,40 @@ export async function search(el, [raw = ""]) {
   await run(q0);
 }
 
-  async function netPlay(btn) {
+  function netPlay(btn) {
     const t = netResults[Number(btn.dataset.netPlay)];
-    if (!t || btn.disabled) return;
+    if (!t) return;
+    emit("play-net", { title: t.title, artist: t.artist, thumb: t.thumb, cover: t.cover, duration: t.duration });
+  }
+
+  async function netLike(btn) {
+    const t = netResults[Number(btn.dataset.netLike)];
+    if (!t || btn.classList.contains("done")) return;
     btn.disabled = true;
-    const old = btn.innerHTML;
-    btn.innerHTML = icon("download");
     try {
       const q = [t.artist, t.title].filter(Boolean).join(" - ") || t.title || "";
       const r = await api.post("/api/import-url", { url: q });
       if (r && r.status === "added" && r.track) {
-        emit("play-track", r.track);
+        await api.put(`/api/liked/${r.track.id}`);
+        emit("liked", { id: r.track.id, liked: true });
         emit("library");
-        toast(`« ${t.title} » ajouté à la bibliothèque`);
+        btn.classList.add("done");
+        btn.innerHTML = icon("heart-fill");
+        toast(`« ${t.title} » dans les titres likés`);
         run(input.value);
       } else {
-        toast((r && r.error) || "Téléchargement impossible pour ce titre");
+        toast((r && r.error) || "Téléchargement impossible");
         btn.disabled = false;
-        btn.innerHTML = old;
       }
     } catch (err) {
       toastError(err);
       btn.disabled = false;
-      btn.innerHTML = old;
     }
-  }
-}
+  }}
 
 function netCard(t, i) {
   return `<div class="card">
-    <div class="cv">${cover(t.thumb || t.cover, 192, t.title, "disc")}<button class="fab" data-net-play="${i}" aria-label="Télécharger et lire">${icon("play")}</button></div>
+    <div class="cv">${cover(t.thumb || t.cover, 192, t.title, "disc")}<button class="fab" data-net-play="${i}" aria-label="Lire en direct">${icon("play")}</button><button class="net-like" data-net-like="${i}" aria-label="Télécharger et aimer" title="Télécharger et mettre dans les likés">${icon("heart")}</button></div>
     <div class="c1 ell">${esc(t.title || "")}</div>
     <div class="c2 ell">${esc(t.artist || "")}</div>
   </div>`;
