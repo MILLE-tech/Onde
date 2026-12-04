@@ -203,8 +203,21 @@ export function importBatch(text, opts = {}) {
   }));
   if (opts.like || opts.playlist) {
     const gid = ++groupSeq;
-    batchGroups.set(gid, { order: created.map((j) => j.id), ids: new Map(), pending: new Set(created.map((j) => j.id)), opts });
+    const g = { order: created.map((j) => j.id), ids: new Map(), pending: new Set(created.map((j) => j.id)), opts };
+    batchGroups.set(gid, g);
     created.forEach((j) => { j.group = gid; });
+    if (opts.playlist) {
+      // la playlist est créée tout de suite et se remplit au fil des téléchargements :
+      // même si on ferme la page en plein import, tout ce qui est déjà téléchargé y reste
+      g.ready = (async () => {
+        const pls = await api.get("/api/playlists").catch(() => []);
+        const existing = (Array.isArray(pls) ? pls : []).find((p) => (p.name || "").toLowerCase() === opts.playlist.toLowerCase());
+        if (existing) return existing.id;
+        const p = await api.post("/api/playlists", { name: opts.playlist, trackIds: [] });
+        toast(`« ${p.name} » prête : les titres s'y ajoutent au fil du téléchargement`, { timeout: 4500 });
+        return p.id;
+      })().catch(() => null);
+    }
   }
   jobs.unshift(...created);
   batchQueue.push(...created);
@@ -219,10 +232,18 @@ export function importBatch(text, opts = {}) {
 const batchGroups = new Map();
 let groupSeq = 0;
 
-function settleGroupJob(job) {
+async function settleGroupJob(job) {
   const g = batchGroups.get(job.group);
   if (!g) return;
-  if ((job.status === "added" || job.status === "duplicate") && job.track?.id) g.ids.set(job.id, job.track.id);
+  if ((job.status === "added" || job.status === "duplicate") && job.track?.id) {
+    g.ids.set(job.id, job.track.id);
+    // rangement immédiat : liké et/ou ajouté à la playlist dès que le titre est téléchargé
+    if (g.opts.like) await api.put(`/api/liked/${job.track.id}`).catch(() => {});
+    if (g.opts.playlist && g.ready) {
+      const pid = await g.ready.catch(() => null);
+      if (pid) await api.post(`/api/playlists/${pid}/tracks`, { trackIds: [job.track.id], skipDuplicates: true }).catch(() => {});
+    }
+  }
   g.pending.delete(job.id);
   if (!g.pending.size) { batchGroups.delete(job.group); finalizeGroup(g); }
 }
@@ -232,22 +253,19 @@ async function finalizeGroup(g) {
   const ids = g.order.map((jid) => g.ids.get(jid)).filter((t) => t && !seen.has(t) && seen.add(t));
   const { like, playlist } = g.opts;
   if (like && ids.length) {
-    await Promise.all(ids.map((tid) => api.put(`/api/liked/${tid}`).catch(() => {})));
     toast(`${ids.length} titre${ids.length > 1 ? "s" : ""} mis${ids.length > 1 ? "s" : ""} dans les Likés ♡`);
   }
   if (playlist) {
     try {
-      // La playlist existe déjà (réimport du même CSV) : on complète juste ce qui manque.
-      const pls = await api.get("/api/playlists").catch(() => []);
-      const existing = (Array.isArray(pls) ? pls : []).find((p) => (p.name || "").toLowerCase() === playlist.toLowerCase());
-      if (existing) {
-        const r = await api.post(`/api/playlists/${existing.id}/tracks`, { trackIds: ids, skipDuplicates: true });
-        toast(r.added ? `« ${existing.name} » complétée (+${r.added} nouveau${r.added > 1 ? "x" : ""} titre${r.added > 1 ? "s" : ""})`
-                       : `« ${existing.name} » : tout y était déjà`, { timeout: 4500 });
-      } else {
-        const p = await api.post("/api/playlists", { name: playlist, trackIds: ids });
-        toast(`Playlist « ${p.name} » créée (${ids.length} titre${ids.length > 1 ? "s" : ""}, dans l'ordre du fichier)`, { timeout: 4500 });
+      const pid = g.ready ? await g.ready.catch(() => null) : null;
+      if (pid) {
+        // les téléchargements finissent dans le désordre : on remet l'ordre du fichier
+        const p = await api.get(`/api/playlists/${pid}`);
+        const byTrack = new Map((p.tracks || []).map((t) => [t.id, t.entry]));
+        const entries = ids.map((tid) => byTrack.get(tid)).filter(Boolean);
+        if (entries.length) await api.put(`/api/playlists/${pid}/order`, { entries });
       }
+      toast(`« ${playlist} » : ${ids.length} titre${ids.length > 1 ? "s" : ""} rangé${ids.length > 1 ? "s" : ""} dans l'ordre du fichier`, { timeout: 4500 });
     } catch (err) { toastError(err); }
   }
   if ((like || playlist) && ids.length) emit("library");
