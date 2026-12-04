@@ -275,6 +275,9 @@ export class Player extends EventTarget {
       if (play) this._play();
       else this.audio.load();
       this._maybeAutoplay();
+      // pré-charge tout de suite le titre suivant (blob en mémoire) : plus d'attente au changement.
+      // (le critère « 20 s d'avance » ci-dessous reste pour re-précharger quand celui-ci a mal démarré)
+      if (play && !offline.active) this._memFetch(this.queue[this.index + 1] ?? (this.repeat === "all" ? this.queue[0] : null));
     }
     this.emit("track");
     this.emit("queue");
