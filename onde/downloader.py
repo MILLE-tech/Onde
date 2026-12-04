@@ -136,7 +136,10 @@ def _similarity(a: str, b: str) -> float:
 
 
 def _friendly_error(exc: Exception) -> str:
-    msg = str(exc)
+    return _friendly_msg(str(exc))
+
+
+def _friendly_msg(msg: str) -> str:
     low = msg.lower()
     if "sign in" in low or "bot" in low or "confirm you" in low:
         return ("YouTube demande une vérification anti-robot sur ce serveur (fréquent avec les adresses IP de "
@@ -219,13 +222,32 @@ def _pick_best(probe: str, title: str, artist: str, ref_duration: float | None) 
     return None
 
 
+class _ErrLog:
+    """Récupère les erreurs que yt-dlp ignore silencieusement (ignoreerrors="only_download") :
+    sans ça, un refus de YouTube (anti-robot, vidéo indisponible…) ne laisse aucun fichier
+    et aucun message exploitable."""
+    def __init__(self):
+        self.msgs: list[str] = []
+
+    def debug(self, msg): pass
+    def info(self, msg): pass
+    def warning(self, msg): pass
+
+    def error(self, msg):
+        m = str(msg).strip()
+        if m and m not in self.msgs and len(self.msgs) < 5:
+            self.msgs.append(m)
+
+
 def _download(url_or_search: str, tmp_base: Path) -> Path:
     import yt_dlp
+    errs = _ErrLog()
     opts = _base_opts(
         outtmpl=str(tmp_base) + ".%(ext)s",
         postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}],
         postprocessor_args={"ffmpeg": ["-metadata", "comment="]},
         noplaylist=True,
+        logger=errs,
     )
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url_or_search, download=True)
@@ -236,7 +258,10 @@ def _download(url_or_search: str, tmp_base: Path) -> Path:
     if not mp3.exists():
         found = sorted(tmp_base.parent.glob(tmp_base.name + ".*"))
         if not found:
-            raise RuntimeError("Le téléchargement a échoué (aucun fichier produit)")
+            why = _friendly_msg(errs.msgs[0]) if errs.msgs else ""
+            if why:
+                log.info("téléchargement sans fichier pour %r : %s", url_or_search, errs.msgs[0])
+            raise RuntimeError("Le téléchargement a échoué (aucun fichier produit)" + (f" : {why}" if why else ""))
         mp3 = found[0]
     return mp3, (info or {})
 

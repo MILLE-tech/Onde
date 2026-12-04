@@ -252,3 +252,26 @@ def test_search_download_uses_parts_without_meta(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         downloader.search_download("bigflo et oli - alors alors")
     assert seen == {"probe": "bigflo et oli alors alors", "title": "alors alors", "artist": "bigflo et oli"}
+
+
+def test_download_error_is_surfaced(tmp_path, monkeypatch):
+    """yt-dlp ignore les erreurs de téléchargement (only_download) : Loom doit quand même dire pourquoi."""
+    class FakeYDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def extract_info(self, url, download=True):
+            self.opts["logger"].error("Sign in to confirm you're not a bot.")
+            return {"entries": [None]}
+
+    import sys
+    import types
+    monkeypatch.setitem(sys.modules, "yt_dlp", types.SimpleNamespace(YoutubeDL=FakeYDL))
+    with pytest.raises(RuntimeError, match="anti-robot"):
+        downloader._download("ytsearch1:rien", tmp_path / "essai")
