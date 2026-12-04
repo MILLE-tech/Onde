@@ -304,7 +304,7 @@ function netRow(t) {
   const done = w && w.status === "done";
   return `<div class="row net" data-net="${esc(netId(t))}" tabindex="0">
     <div class="c-num"><button class="rowplay" tabindex="-1" data-net-play aria-label="Lire">${icon("play")}</button></div>
-    <div class="c-title"><div class="rc">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</div>
+    <div class="c-title"><div class="rc">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div>
       <div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2"><a href="#/artist/${enc(t.artist)}">${esc(t.artist)}</a>${t.album ? ` · ${esc(t.album)}` : ""}</div></div></div>
     <div class="c-album">${esc(t.album || "")}</div>
     <div class="c-like"><button class="icon-btn like${done || want ? " on" : ""}${want ? " want" : ""}" data-net-like
@@ -645,17 +645,20 @@ async function netArtist(el, name) {
   document.title = `${name} · Loom`;
   page.setColor(DEFAULT_C);
   page.setTopTitle(name, key);
+  const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const metaP = api.get(`/api/meta/search?q=${enc(name)}`).catch(() => null);
+  const wantsP = api.get("/api/net/wants").catch(() => []);
+  const meta = await metaP;
+  const art = (meta?.artists || []).find((a) => fold(a.name) === fold(name));
   el.innerHTML = `
     ${hero({
       kind: "Artiste", title: name, round: true,
-      coverHtml: cover(null, 384, name, "user", name),
+      coverHtml: art?.cover ? cover(art.cover, 384, name, "user", name) : cover(null, 384, name, "user", name),
       meta: `<span>Artiste · sur le net</span>`,
     })}
     <div class="body"><div id="net"><div class="spinner"></div></div></div>`;
   bindNetRows(el);
-  const metaP = api.get(`/api/meta/search?q=${enc(name)}`).catch(() => null);
-  const wantsP = api.get("/api/net/wants").catch(() => []);
-  await renderNet(el, { tracks: [], albums: [], artists: [], playlists: [] }, name, searchSeq, metaP, wantsP, name);
+  await renderNet(el, { tracks: [], albums: [], artists: [], playlists: [] }, name, searchSeq, Promise.resolve(meta), wantsP, name);
 }
 
 // ---------------------------------------------------------------- playlist
