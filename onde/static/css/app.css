@@ -999,9 +999,9 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   .menu.sheet .mi { padding: 14px 12px; font-size: 15px; }
 
   /* iPhone : certains contextes ne rapportent pas la zone sûre du haut — marge minimale sous la
-     caméra, sans rien changer sur Android ni sur ordinateur. */
+     caméra / l'île dynamique (59 pt), sans rien changer sur Android ni sur ordinateur. */
   @supports (-webkit-touch-callout: none) {
-    :root { --safe-t: max(min(env(safe-area-inset-top, 0px), 59px), 50px); }
+    :root { --safe-t: max(min(env(safe-area-inset-top, 0px), 59px), 59px); }
   }
 }
 

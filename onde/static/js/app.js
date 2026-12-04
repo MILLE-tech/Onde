@@ -138,6 +138,10 @@ const router = {
     flushLists(el);
     const af = el.querySelector("[data-autofocus]");
     if (af && matchMedia("(hover: hover)").matches) af.focus({ preventScroll: true });
+    if (searchTap) {
+      searchTap = false;
+      if (name === "search") el.querySelector("#q")?.focus({ preventScroll: true });
+    }
     pageTitle = document.title;
     if (!player.paused && player.current) document.title = `${player.current.title} • ${player.current.artist}`;
     markPlaying();
@@ -153,6 +157,19 @@ addEventListener("hashchange", () => {
   if (!np.hidden) closeNP();
   router.go();
 });
+// Loupe du tabbar : un clic (re)donne le focus au champ de recherche, comme Spotify — clavier
+// ouvert même si la page vient d'être rendue (le focus auto reste réservé à la souris).
+let searchTap = false;
+addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-nav='search']");
+  if (!a) return;
+  if (location.hash === "#/search") {
+    const q = $("#q");
+    if (q) { q.focus({ preventScroll: true }); q.select?.(); }
+  } else {
+    searchTap = true;
+  }
+}, true);
 
 function setColor(c) { main.style.setProperty("--c", c); }
 function setTopTitle(title, key = null) {
