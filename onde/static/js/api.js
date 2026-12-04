@@ -4,6 +4,20 @@ export const bus = new EventTarget(); // événements globaux : library, liked, 
 
 export const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 
+// --- titres du net (recherche façon Spotify) ---------------------------------
+// Un titre pas encore téléchargé a un id dérivé de « titre|artiste » : stable, il sert de clé dans
+// la file, le cache et les demandes de téléchargement (like, playlist).
+const netHash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
+export const netId = (t) => `net:${netHash(`${String(t?.title || "").toLowerCase()}|${String(t?.artist || "").toLowerCase()}`)}`;
+export const netSrc = (t) => `/api/net/stream?title=${encodeURIComponent(t.title || "")}&artist=${encodeURIComponent(t.artist || "")}`;
+/** Met le titre du net dans le cache (même forme qu'un titre local) et renvoie son id. */
+export function cacheNetTrack(t) {
+  const id = netId(t);
+  trackCache.set(id, { id, title: t.title, artist: t.artist, album: t.album || "", dur: t.dur || t.duration || 0,
+                       cover: t.thumb || "", ext: "", net: true });
+  return id;
+}
+
 function remember(data, depth = 0) {
   if (!data || depth > 2) return;
   if (Array.isArray(data)) {

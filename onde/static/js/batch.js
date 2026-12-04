@@ -37,7 +37,7 @@ export function batchFix(tracks, done) {
   let stop = false;
   const { el } = openModal({
     title: "Réparer les infos en ligne",
-    body: `<p class="muted" style="margin:0 0 10px;font-size:13px">Pour chaque titre, Onde cherche sur Apple Music et Deezer le bon titre, l'artiste, l'album, l'année, le genre et la pochette — et ne change rien si le résultat ne correspond pas vraiment.</p>
+    body: `<p class="muted" style="margin:0 0 10px;font-size:13px">Pour chaque titre, Loom cherche sur Apple Music et Deezer le bon titre, l'artiste, l'album, l'année, le genre et la pochette — et ne change rien si le résultat ne correspond pas vraiment.</p>
       <div class="progress"><i style="width:0"></i></div><p class="dim" id="bf-txt" style="margin:8px 0 0">0 / ${tracks.length}</p>`,
     foot: `<button class="btn ghost" data-close>Fermer</button>`,
     onClose: () => { stop = true; },

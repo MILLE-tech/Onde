@@ -42,20 +42,20 @@ function card(c) {
   </div>`;
 }
 
-/** Peut-on ouvrir Onde sans le Pi ? (appli mise en cache par le service worker) */
+/** Peut-on ouvrir Loom sans le Pi ? (appli mise en cache par le service worker) */
 export function appShellTip() {
   if (!("serviceWorker" in navigator)) return "";
   if (navigator.serviceWorker.controller) {
-    return `<p class="dl-tip ok">${icon("check")}<span>Onde s'ouvre même sans le Pi. Sur téléphone, ajoute-le à l'écran d'accueil pour le retrouver facilement.</span></p>`;
+    return `<p class="dl-tip ok">${icon("check")}<span>Loom s'ouvre même sans le Pi. Sur téléphone, ajoute-le à l'écran d'accueil pour le retrouver facilement.</span></p>`;
   }
   if (!window.isSecureContext) {
-    return `<p class="dl-tip">${icon("lock")}<span>Pour ouvrir Onde loin de chez toi, active le HTTPS (<a href="#/settings">Réglages › Accès sécurisé</a>) puis installe le certificat. En attendant, ta musique téléchargée se lit déjà ici, plus vite et sans coupure.</span></p>`;
+    return `<p class="dl-tip">${icon("lock")}<span>Pour ouvrir Loom loin de chez toi, active le HTTPS (<a href="#/settings">Réglages › Accès sécurisé</a>) puis installe le certificat. En attendant, ta musique téléchargée se lit déjà ici, plus vite et sans coupure.</span></p>`;
   }
-  return `<p class="dl-tip">${icon("lock")}<span>Pour ouvrir Onde loin de chez toi, installe le certificat d'Onde sur cet appareil (<a href="#/settings">Réglages › Accès sécurisé</a>), puis recharge la page une fois à la maison.</span></p>`;
+  return `<p class="dl-tip">${icon("lock")}<span>Pour ouvrir Loom loin de chez toi, installe le certificat d'Loom sur cet appareil (<a href="#/settings">Réglages › Accès sécurisé</a>), puis recharge la page une fois à la maison.</span></p>`;
 }
 
 export async function downloadsView(el) {
-  document.title = offline.active ? "Hors connexion · Onde" : "Téléchargés · Onde";
+  document.title = offline.active ? "Hors connexion · Loom" : "Téléchargés · Loom";
   page.setColor(offline.active ? "#3a3340" : "#1d3a31");
   const render = () => {
     const cols = [...offline.collections.values()].sort((a, b) => b.at - a.at);
@@ -118,7 +118,7 @@ export async function downloadsView(el) {
 
 /** Page affichée hors connexion pour ce qui a besoin du Pi. */
 export function offlineNotice(el) {
-  document.title = "Hors connexion · Onde";
+  document.title = "Hors connexion · Loom";
   page.setColor("#3a3340");
   el.innerHTML = `<div class="page">${emptyState("offline", "Pas disponible hors connexion",
     "Le Raspberry Pi n'est pas joignable pour l'instant. Ta musique téléchargée, elle, reste disponible.",

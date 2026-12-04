@@ -1,4 +1,4 @@
-// « Onde a été mis à jour » : une carte moderne affichée une fois après chaque nouvelle version.
+// « Loom a été mis à jour » : une carte moderne affichée une fois après chaque nouvelle version.
 import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
@@ -26,17 +26,17 @@ const NEWS = {
   ],
   "1.3.5": [
     ["sparkles", "Ton année", "Ton bilan d'écoute façon « Wrapped » : un bouton sur la page Statistiques ouvre tes tops, tes records et tes habitudes en diapositives."],
-    ["refresh", "Mise à jour automatique plus fiable", "Onde retrouve le bon zip même si le dépôt publie aussi Onde.exe et Onde.apk."],
+    ["refresh", "Mise à jour automatique plus fiable", "Loom retrouve le bon zip même si le dépôt publie aussi Loom.exe et Loom.apk."],
   ],
   "1.3.3": [
     ["lock", "Mot de passe oublié", "Le bouton de la page de connexion prévient l'admin par notification ; il crée un lien depuis le Tableau de bord."],
   ],
   "1.3.2": [
     ["link", "Mot de passe oublié", "Dans Profils, le bouton « lien » crée un lien (24 h, usage unique) à envoyer à un pote pour qu'il choisisse un nouveau mot de passe, sans mail."],
-    ["speaker", "Le son ne coupe plus", "Si la lecture avance sans son, Onde le détecte et relance tout seul."],
+    ["speaker", "Le son ne coupe plus", "Si la lecture avance sans son, Loom le détecte et relance tout seul."],
   ],
   "1.3.1": [
-    ["speaker", "Le son ne coupe plus", "Si la lecture avance sans son (changement de page), Onde le détecte et relance tout seul."],
+    ["speaker", "Le son ne coupe plus", "Si la lecture avance sans son (changement de page), Loom le détecte et relance tout seul."],
   ],
   "1.3.0": [
     ["upload", "Demandes de titres", "Tes potes en écoute seule demandent un titre ; sans réponse en 5 min, une mini IA décide."],
@@ -57,7 +57,7 @@ export function showWhatsNew(info) {
   const items = NEWS[v] || [];
   openModal({
     title: "Mise à jour installée",
-    body: `<div class="wn-hero"><div class="wn-badge">${icon("sparkles")}</div><div><b>Onde ${esc(v)}</b><span>installé automatiquement · avant : ${esc(seen)}</span></div></div>
+    body: `<div class="wn-hero"><div class="wn-badge">${icon("sparkles")}</div><div><b>Loom ${esc(v)}</b><span>installé automatiquement · avant : ${esc(seen)}</span></div></div>
       ${items.length ? `<div class="wn-list">${items.map(([ic, t, d]) => `<div class="wn-item"><span class="wn-ic">${icon(ic)}</span><div><b>${esc(t)}</b><p>${esc(d)}</p></div></div>`).join("")}</div>` : ""}`,
     foot: `<button class="btn white" data-close>Super</button>`,
   });

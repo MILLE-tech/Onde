@@ -190,4 +190,4 @@ window.addEventListener("keydown", (e) => {
 document.addEventListener("click", (e) => {
   if (e.target.closest?.("[data-devconsole]")) toggleConsole(true);
 });
-window.OndeConsole = { open: () => toggleConsole(true), close: () => toggleConsole(false), dev };
+window.LoomConsole = { open: () => toggleConsole(true), close: () => toggleConsole(false), dev };

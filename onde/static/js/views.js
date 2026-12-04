@@ -1,5 +1,5 @@
 // Pages de l'application.
-import { api, emit } from "./api.js";
+import { api, emit, netId, cacheNetTrack } from "./api.js";
 import {
   $, $$, esc, enc, icon, fmtTime, fmtLong, plural, cover, coverImg, likedCover, greeting, hue, debounce, isTouch, storage,
 } from "./util.js";
@@ -9,7 +9,7 @@ import {
 } from "./components.js";
 import { editAlbum, coverDialog, editPlaylist, deletePlaylist, download, playlistSubmenu, addToPlaylist, createPlaylist } from "./dialogs.js";
 import { openMenu, makeSortable, toast, toastError, openModal } from "./ui.js";
-import { renderImport, importUrl } from "./upload.js";
+import { renderImport } from "./upload.js";
 import { askTrack } from "./asks.js";
 import { publicBase, copy } from "./profiles.js";
 import { canImport, isAdmin } from "./profiles.js";
@@ -25,10 +25,10 @@ const DEFAULT_C = "#3a2f66";
 export async function home(el) {
   const d = await api.get("/api/home");
   const s = d.stats;
-  document.title = "Onde";
+  document.title = "Loom";
   if (!s.tracks) {
     page.setColor(DEFAULT_C);
-    el.innerHTML = `<div class="page">${emptyState("logo", "Bienvenue sur Onde",
+    el.innerHTML = `<div class="page">${emptyState("logo", "Bienvenue sur Loom",
       "Ta bibliothèque est vide. Importe tes MP3 depuis ce téléphone ou cet ordinateur : glisse-les dans la fenêtre ou choisis des fichiers.",
       `<a class="btn primary" href="#/import">${icon("upload")} Importer de la musique</a>
        <p class="dim" style="margin-top:22px;font-size:13px">Tu peux aussi copier tes dossiers dans <code>${esc(page.info?.musicDir || "~/Musique")}</code> sur le Raspberry Pi.</p>`)}</div>`;
@@ -70,7 +70,7 @@ export async function home(el) {
 let searchSeq = 0;
 export async function search(el, [raw = ""]) {
   const q0 = decodeURIComponent(raw);
-  document.title = "Rechercher · Onde";
+  document.title = "Rechercher · Loom";
   page.setColor("#26232f");
   el.innerHTML = `<div class="page">
     <div class="search-top"><label class="search-box">${icon("search")}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q0)}" data-autofocus autocomplete="off" enterkeyhint="search" spellcheck="false"></label></div>
@@ -92,8 +92,7 @@ export async function search(el, [raw = ""]) {
     if (token !== searchSeq) return;
     out.innerHTML = (r.shortened ? `<p class="suggest">Recherche raccourcie : « <b>${esc(r.shortened)}</b> »</p>` : "") + (r.suggestion ? `<p class="suggest">Résultats pour « <b>${esc(r.suggestion)}</b> » — aucun résultat exact pour « ${esc(text)} ».</p>` : "") + resultsHtml(r, r.suggestion || text)
       + `<div class="ask-cta listener-only"><div><b>Pas le bon titre ?</b><p class="muted">Demande « ${esc(text.trim())} » à l'admin : il l'ajoute à la bibliothèque (ou la mini IA décide au bout de 5 min).</p></div>
-        <button class="btn white" data-ask-q="${esc(text.trim())}">${icon("upload")} Demander ce titre</button></div>`
-      + `<section class="section" id="net"><div class="sec-head"><h2>Sur le net</h2><span class="net-state muted">Recherche sur Deezer et Apple…</span></div></section>`;
+        <button class="btn white" data-ask-q="${esc(text.trim())}">${icon("upload")} Demander ce titre</button></div>`;
     flushLists(out);
     renderNet(out, r, text, token);
   };
@@ -104,73 +103,110 @@ export async function search(el, [raw = ""]) {
     try { await askTrack(b.dataset.askQ); b.innerHTML = `${icon("check")} Demandé`; } catch (err) { toastError(err); b.disabled = false; }
   });
   out.addEventListener("click", async (e) => {
-    const play = e.target.closest("[data-net-play]");
-    if (play) { togglePreview(play); return; }
-    const imp = e.target.closest("[data-net-import]");
-    if (!imp || imp.disabled) return;
-    imp.disabled = true;
-    try { await importUrl(imp.dataset.netImport); }
-    finally { imp.disabled = false; imp.innerHTML = `${icon("download")} Importer`; }
+    const netEl = e.target.closest(".row.net");
+    if (!netEl) return;
+    const i = netTracks.findIndex((t) => netId(t) === netEl.dataset.net);
+    if (e.target.closest("[data-net-play]") || (!e.target.closest("button") && !e.target.closest(".c-like, .c-more"))) {
+      if (i >= 0) playNet(i);
+      return;
+    }
+    if (e.target.closest("[data-net-like]")) { if (i >= 0) netLike(netEl, i); return; }
+    if (e.target.closest("[data-net-more]")) netMenu(e, i);
   });
   input.addEventListener("input", debounce(() => run(input.value).catch(toastError), 150));
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
   await run(q0);
 }
 
-// ---------------------------------------------------------------- extraits du net
-let netAudio = null;
-let netBtn = null;
-
-function stopPreview() {
-  if (netAudio) { netAudio.pause(); netAudio.src = ""; netAudio = null; }
-  if (netBtn) { netBtn.innerHTML = icon("play"); netBtn.closest(".net-row")?.classList.remove("playing"); netBtn = null; }
-}
-
-function togglePreview(btn) {
-  if (netBtn === btn) { stopPreview(); return; }
-  stopPreview();
-  const audio = new Audio(btn.dataset.netPlay);
-  netAudio = audio;
-  netBtn = btn;
-  btn.innerHTML = icon("pause");
-  btn.closest(".net-row")?.classList.add("playing");
-  const stop = () => { if (netAudio === audio) stopPreview(); };
-  audio.addEventListener("ended", stop);
-  audio.addEventListener("error", stop);
-  audio.play().catch(stop);
-}
+// ---------------------------------------------------------------- titres du net (comme Spotify)
+// Les titres pas encore téléchargés s'affichent dans la liste, s'écoutent en direct (le serveur
+// relaie le flux, rien n'est enregistré) et se gardent d'un like ou d'un ajout en playlist.
+let netTracks = [];
+let netWants = [];
 
 async function renderNet(out, local, q, token) {
-  let d = null;
-  try { d = await api.get(`/api/meta/search?q=${enc(q)}`); } catch { /* pas de réseau : section muette */ }
+  let d = null, wants = [];
+  try { [d, wants] = await Promise.all([api.get(`/api/meta/search?q=${enc(q)}`), api.get("/api/net/wants")]); }
+  catch { /* pas de réseau : pas de titres du net, la recherche locale reste là */ }
   if (token !== searchSeq) return;
+  netWants = Array.isArray(wants) ? wants : [];
   const sec = $("#net", out);
   if (!sec) return;
-  const tracks = (d?.results || []).filter((t) => t.title);
-  if (!tracks.length) { sec.remove(); return; }
-  sec.innerHTML = `<div class="sec-head"><h2>Sur le net</h2><span class="net-state muted">Extrait 30 s · pas encore dans ta bibliothèque ? Importe-le</span></div>${netHtml(tracks, local.tracks)}`;
+  const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const localKeys = new Set((local.tracks || []).map((t) => `${fold(t.title)}|${fold(t.artist)}`));
+  const seen = new Set();
+  netTracks = (d?.results || []).filter((t) => t.title && t.artist
+    && !localKeys.has(`${fold(t.title)}|${fold(t.artist)}`)
+    && !seen.has(`${fold(t.title)}|${fold(t.artist)}`) && seen.add(`${fold(t.title)}|${fold(t.artist)}`));
+  if (!netTracks.length) { sec.remove(); return; }
+  sec.innerHTML = `<div class="tl no-album no-added">${netTracks.map(netRow).join("")}</div>`;
+  $(".empty", out)?.remove();  // des titres trouvés sur le net : pas de « aucun résultat »
 }
 
-function netHtml(tracks, localTracks) {
-  const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const have = new Set((localTracks || []).map((t) => `${fold(t.title)}|${fold(t.artist)}`));
-  const seen = new Set();
-  const rows = [];
-  for (const t of tracks) {
-    const key = `${fold(t.title)}|${fold(t.artist)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const inLib = have.has(key);
-    rows.push(`<div class="net-row">
-      ${t.thumb ? `<img class="net-cover" src="${esc(t.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="net-cover ph">${icon("disc")}</span>`}
-      <span class="net-info"><span class="net-title ell">${esc(t.title)}</span><span class="muted ell">${esc(t.artist)}${t.album ? ` — ${esc(t.album)}` : ""}</span></span>
-      <span class="net-src">${esc(t.source || "")}</span>
-      <span class="net-dur muted">${t.duration ? fmtTime(t.duration) : ""}</span>
-      ${t.preview ? `<button class="net-btn" data-net-play="${esc(t.preview)}" aria-label="Écouter un extrait">${icon("play")}</button>` : ""}
-      ${canImport() ? (inLib ? `<span class="net-have">${icon("check")} déjà là</span>` : `<button class="btn white net-import" data-net-import="${esc(`${t.artist} - ${t.title}`)}">${icon("download")} Importer</button>`) : ""}
-    </div>`);
+function netRow(t) {
+  const w = netWants.find((x) => x.title === t.title && x.artist === t.artist && x.status !== "error");
+ const want = w && w.status === "pending";
+  const done = w && w.status === "done";
+  return `<div class="row net" data-net="${esc(netId(t))}" tabindex="0">
+    <div class="c-num"><button class="rowplay" tabindex="-1" data-net-play aria-label="Lire">${icon("play")}</button></div>
+    <div class="c-title"><div class="rc">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</div>
+      <div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2">${esc(t.artist)}${t.album ? ` · ${esc(t.album)}` : ""}</div></div></div>
+    <div class="c-album">${esc(t.album || "")}</div>
+    <div class="c-like"><button class="icon-btn like${done || want ? " on" : ""}${want ? " want" : ""}" data-net-like
+      aria-label="${done ? "Dans tes titres likés" : "Liker : le titre sera téléchargé"}">${icon(done || want ? "heart-fill" : "heart")}</button></div>
+    <div class="c-dur">${t.duration ? fmtTime(t.duration) : ""}</div>
+    <div class="c-more"><button class="icon-btn more" data-net-more aria-label="Plus d'options">${icon("more")}</button></div>
+  </div>`;
+}
+
+function playNet(start) {
+  page.player.playList(netTracks.map(cacheNetTrack), start,
+    { key: `search:${enc(netTracks[0]?.artist || "")}`, label: `Recherche « ${netTracks[0]?.artist || ""} »`, kind: "le net" });
+}
+
+async function netLike(rowEl, i) {
+  const t = netTracks[i];
+  const btn = $("[data-net-like]", rowEl);
+  if (!btn || btn.classList.contains("want") || btn.classList.contains("on")) return;
+  btn.classList.add("on", "want");
+  btn.innerHTML = icon("heart-fill");
+  try {
+    await api.post("/api/net/want", { action: "like", title: t.title, artist: t.artist });
+    netWants.unshift({ action: "like", title: t.title, artist: t.artist, status: "pending" });
+    toast(`« ${t.title} » sera téléchargé dans tes titres likés`);
+  } catch (err) {
+    btn.classList.remove("on", "want");
+    btn.innerHTML = icon("heart");
+    toastError(err);
   }
-  return rows.join("");
+}
+
+async function netMenu(e, i) {
+  const t = netTracks[i];
+  let pls = [];
+  try { pls = await api.get("/api/playlists"); } catch { /* tant pis : le menu reste utile */ }
+  openMenu([
+    { icon: "heart", label: "Ajouter aux titres likés", onClick: () => netWant("like", t) },
+    { icon: "download", label: "Télécharger dans la bibliothèque", onClick: () => netWant("download", t) },
+    ...(pls.length ? ["hr"] : []),
+    { icon: "plus", label: "Ajouter à une playlist", sub: () => pls.map((p) =>
+      ({ icon: "note", label: p.name, right: `${p.count}`, onClick: () => netWant("playlist", t, p.id, p.name) })) },
+  ], { x: e.clientX, y: e.clientY });
+}
+
+async function netWant(action, t, pid = null, pname = "") {
+  try {
+    await api.post("/api/net/want", { action, title: t.title, artist: t.artist, playlistId: pid });
+    netWants.unshift({ action, title: t.title, artist: t.artist, status: "pending" });
+    toast(action === "playlist" ? `« ${t.title} » sera téléchargé puis ajouté à « ${pname} »`
+      : action === "like" ? `« ${t.title} » va être téléchargé dans tes titres likés`
+      : `« ${t.title} » va être téléchargé`);
+    if (action === "like") {
+      $$(`.row.net[data-net="${netId(t)}"] [data-net-like]`).forEach((b) => {
+        b.classList.add("on", "want"); b.innerHTML = icon("heart-fill");
+      });
+    }
+  } catch (err) { toastError(err); }
 }
 
 function browseHtml(genres) {
@@ -190,7 +226,7 @@ function resultsHtml(r, q) {
   const nq = fold(q.trim());
   const startsWord = (name) => fold(name).split(/[\s\-_.,()']+/).some((w) => w.startsWith(nq)) || fold(name).startsWith(nq);
   if (!r.tracks.length && !r.albums.length && !r.artists.length && !r.playlists.length) {
-    return emptyState("search", `Aucun résultat pour « ${q} »`, "Vérifie l'orthographe ou essaie d'autres mots-clés.");
+    return `<div id="net"></div>` + emptyState("search", `Aucun résultat dans ta bibliothèque pour « ${q} »`, "Les titres du net s'affichent juste au-dessus s'il y en a.");
   }
   let top = null;
   const artist = r.artists.find((a) => startsWord(a.name)) || null;
@@ -210,6 +246,7 @@ function resultsHtml(r, q) {
       <div><div class="sec-head"><h2>Meilleur résultat</h2></div>${topHtml}</div>
       <div><div class="sec-head"><h2>Titres</h2></div>${trackList(r.tracks.slice(0, 4), { ctx, head: false, album: false, allIds: r.tracks.map((t) => t.id) })}</div>
     </div>` : ""}
+    <div id="net"></div>
     ${shelf("Artistes", r.artists.map(artistCard))}
     ${shelf("Albums", r.albums.map((a) => albumCard(a)))}
     ${shelf("Playlists", r.playlists.map(playlistCard))}
@@ -224,7 +261,7 @@ const LIB_SORTS = {
 };
 export async function library(el, [tab = "playlists"]) {
   if (!LIB_SORTS[tab]) tab = "playlists";
-  document.title = "Bibliothèque · Onde";
+  document.title = "Bibliothèque · Loom";
   page.setColor("#2a2540");
   const sortKey = `onde.sort.${tab}`;
   let sort = storage.get(sortKey, LIB_SORTS[tab][0][0]);
@@ -296,7 +333,7 @@ export async function album(el, [id]) {
   const a = await api.get(`/api/albums/${id}`);
   const key = `album:${a.id}`;
   const ctx = { key, label: a.single ? `Singles · ${a.artist}` : a.name, href: `#/album/${a.id}`, kind: "l'album" };
-  document.title = `${a.name} · ${a.artist} · Onde`;
+  document.title = `${a.name} · ${a.artist} · Loom`;
   page.setColor(a.color || DEFAULT_C);
   page.setTopTitle(a.name, key);
   const kind = a.single ? "Singles" : a.count <= 3 ? "Single" : a.count <= 6 && a.dur < 1800 ? "EP" : "Album";
@@ -361,7 +398,7 @@ export async function artist(el, [raw]) {
   const d = await api.get(`/api/artists/${enc(name)}`);
   const key = `artist:${d.name}`;
   const ctx = { key, label: d.name, href: `#/artist/${enc(d.name)}`, kind: "l'artiste" };
-  document.title = `${d.name} · Onde`;
+  document.title = `${d.name} · Loom`;
   page.setColor(d.color || DEFAULT_C);
   page.setTopTitle(d.name, key);
   let expanded = false;
@@ -431,7 +468,7 @@ export async function playlist(el, [id]) {
   const p = await api.get(`/api/playlists/${id}`);
   const key = `playlist:${p.id}`;
   const ctx = { key, label: p.name, href: `#/playlist/${p.id}`, kind: "la playlist" };
-  document.title = `${p.name} · Onde`;
+  document.title = `${p.name} · Loom`;
   page.setColor(p.color || "#4a3b8a");
   page.setTopTitle(p.name, key);
   el.innerHTML = `
@@ -545,7 +582,7 @@ export async function playlist(el, [id]) {
 export async function liked(el) {
   const tracks = await api.get("/api/liked");
   const ctx = { key: "liked", label: "Titres likés", href: "#/liked", kind: "la playlist" };
-  document.title = "Titres likés · Onde";
+  document.title = "Titres likés · Loom";
   page.setColor("#4b2fd8");
   page.setTopTitle("Titres likés", "liked");
   const dur = tracks.reduce((s, t) => s + (t.dur || 0), 0);
@@ -562,7 +599,7 @@ export async function liked(el) {
 // ---------------------------------------------------------------- tous les titres
 const TRACK_SORTS = [["added", "Ajoutés récemment"], ["title", "Titre"], ["artist", "Artiste"], ["album", "Album"], ["plays", "Les plus écoutés"], ["duration", "Durée"]];
 export async function tracks(el) {
-  document.title = "Tous les titres · Onde";
+  document.title = "Tous les titres · Loom";
   page.setColor("#23313f");
   let sort = storage.get("onde.sort.tracks", "added");
   el.innerHTML = `<div class="page">
@@ -595,7 +632,7 @@ export async function genre(el, [raw]) {
   const name = decodeURIComponent(raw);
   const g = await api.get(`/api/genres/${enc(name)}`);
   const key = `genre:${g.name}`;
-  document.title = `${g.name} · Onde`;
+  document.title = `${g.name} · Loom`;
   page.setColor(`hsl(${hue(g.name)} 50% 38%)`);
   page.setTopTitle(g.name, key);
   const dur = g.tracks.reduce((s, t) => s + (t.dur || 0), 0);
@@ -606,7 +643,7 @@ export async function genre(el, [raw]) {
 
 // ---------------------------------------------------------------- import
 export async function importView(el) {
-  document.title = "Importer · Onde";
+  document.title = "Importer · Loom";
   page.setColor("#2d2552");
   return renderImport(el, page.info);
 }

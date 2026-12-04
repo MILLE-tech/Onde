@@ -95,7 +95,7 @@ export async function smartView(el, [id]) {
   const p = await api.get(`/api/smart/${id}`);
   const key = `smart:${p.id}`;
   const ctx = { key, label: p.name, href: `#/smart/${p.id}`, kind: "la playlist" };
-  document.title = `${p.name} · Onde`;
+  document.title = `${p.name} · Loom`;
   page.setColor("#27406b");
   page.setTopTitle(p.name, key);
   el.innerHTML = `

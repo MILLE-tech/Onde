@@ -1,4 +1,4 @@
-// Service worker d'Onde : garde l'appli elle-même (page, scripts, styles, icônes) sur l'appareil pour
+// Service worker d'Loom : garde l'appli elle-même (page, scripts, styles, icônes) sur l'appareil pour
 // qu'elle s'ouvre même quand le Raspberry Pi n'est pas joignable. La musique téléchargée, elle, est
 // dans IndexedDB (voir offline.js) : ce fichier ne touche jamais à l'API, aux flux audio ni à la
 // connexion — seulement aux fichiers de l'appli, toujours pris en priorité sur le réseau (donc à

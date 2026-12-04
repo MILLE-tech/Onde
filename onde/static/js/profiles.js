@@ -27,7 +27,7 @@ export function profileSection(info) {
     <div class="settings-card">
       <div class="sc-text"><h3>${esc(me.name)} ${roleChip(me.role)}</h3><p>${accounts
         ? `${me.email ? `Mail : ${esc(me.email)} · ` : "Pas de mail (facultatif). "}Tes likes, playlists, historique et statistiques sont à toi.`
-        : admin ? "<b>Accès libre :</b> tout appareil qui ouvre Onde peut tout faire. Donne-toi un mot de passe pour activer les profils : chacun se connectera avec son pseudo, et tu pourras inviter des potes avec des droits limités."
+        : admin ? "<b>Accès libre :</b> tout appareil qui ouvre Loom peut tout faire. Donne-toi un mot de passe pour activer les profils : chacun se connectera avec son pseudo, et tu pourras inviter des potes avec des droits limités."
           : ""}</p></div>
       <div class="sc-btns">
         <button class="btn" data-prof="edit">${icon("user")} Pseudo / mail</button>
@@ -52,7 +52,7 @@ export function adminSection(info) {
   if (me.role !== "admin") return "";
   return `<h2 class="set-title">Profils et invitations</h2>
     <div class="settings-card" style="flex-wrap:wrap">
-      <div class="sc-text" style="flex-basis:100%"><h3>Qui a accès à Onde</h3>
+      <div class="sc-text" style="flex-basis:100%"><h3>Qui a accès à Loom</h3>
         <p>Une seule bibliothèque pour tous. <b>Écoute + import</b> : écouter, liker, faire ses playlists, ajouter de la musique — sans rien supprimer ni toucher aux réglages. <b>Écoute seule</b> : sans import.</p>
         <div id="prof-list" class="prof-list">…</div>
         <div id="inv-list" class="prof-list"></div></div>
@@ -127,7 +127,7 @@ export async function showResetLink(name, path, expires) {
     foot: `${navigator.share ? `<button class="btn" data-share>${icon("link")} Partager</button>` : ""}<button class="btn white" data-copy>${icon("link")} Copier le lien</button>`,
     onMount: (m) => {
       $("[data-copy]", m).addEventListener("click", () => copy(url));
-      $("[data-share]", m)?.addEventListener("click", () => navigator.share({ title: "Onde", text: "Choisis ton nouveau mot de passe Onde :", url }).catch(() => {}));
+      $("[data-share]", m)?.addEventListener("click", () => navigator.share({ title: "Loom", text: "Choisis ton nouveau mot de passe Loom :", url }).catch(() => {}));
     },
   });
 }
@@ -145,7 +145,7 @@ async function showInvite(token) {
     foot: `${navigator.share ? `<button class="btn" data-share>${icon("link")} Partager</button>` : ""}<button class="btn white" data-copy>${icon("link")} Copier le lien</button>`,
     onMount: (m) => {
       $("[data-copy]", m).addEventListener("click", () => copy(url));
-      $("[data-share]", m)?.addEventListener("click", () => navigator.share({ title: "Onde", text: "Rejoins mon Onde :", url }).catch(() => {}));
+      $("[data-share]", m)?.addEventListener("click", () => navigator.share({ title: "Loom", text: "Rejoins mon Loom :", url }).catch(() => {}));
     },
   });
 }

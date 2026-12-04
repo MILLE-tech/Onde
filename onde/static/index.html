@@ -8,9 +8,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Onde">
+<meta name="apple-mobile-web-app-title" content="Loom">
 <meta name="description" content="Ta musique, chez toi — serveur musical local.">
-<title>Onde</title>
+<title>Loom</title>
 <script>
 // Thème appliqué avant la première peinture (Réglages → Apparence) : pas de flash au chargement.
 (() => {
@@ -33,11 +33,13 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <linearGradient id="g-logo" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#c3b2ff"/><stop offset="1" stop-color="#7c5cff"/>
-    </linearGradient>
+    <clipPath id="loom-clip"><rect x="40" y="54" width="20" height="20"/></clipPath>
+    <mask id="loom-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+      <rect width="100" height="100" fill="#fff"/>
+      <circle cx="38" cy="50" r="18" fill="none" stroke="#000" stroke-width="13" clip-path="url(#loom-clip)"/>
+    </mask>
   </defs>
-  <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#g-logo)"/><g fill="#120d22"><rect x="6.5" y="13" width="3.2" height="6" rx="1.6"/><rect x="11.8" y="8.5" width="3.2" height="15" rx="1.6"/><rect x="17" y="5.5" width="3.2" height="21" rx="1.6"/><rect x="22.3" y="11" width="3.2" height="10" rx="1.6"/></g></symbol>
+  <symbol id="i-logo" viewBox="0 0 100 100"><g fill="none" stroke="rgb(var(--ac))" stroke-width="8"><circle cx="38" cy="50" r="18"/><circle cx="62" cy="50" r="18" mask="url(#loom-mask)"/></g></symbol>
   <!-- icônes pleines -->
   <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.13-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><g fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></g></symbol>
@@ -100,7 +102,7 @@
 <div id="app">
   <aside id="side">
     <nav class="panel nav">
-      <a class="brand" href="#/" aria-label="Onde — accueil"><svg class="logo"><use href="#i-logo"/></svg><span>Onde</span></a>
+      <a class="brand" href="#/" aria-label="Loom — accueil"><svg class="logo"><use href="#i-logo"/></svg><span>Loom</span></a>
       <a class="nav-link" data-nav="home" href="#/"><svg class="ic"><use href="#i-home"/></svg><span>Accueil</span></a>
       <a class="nav-link" data-nav="search" href="#/search"><svg class="ic"><use href="#i-search"/></svg><span>Rechercher</span></a>
       <a class="nav-link import-only" data-nav="import" href="#/import"><svg class="ic"><use href="#i-upload"/></svg><span>Importer</span><span class="nav-badge" id="upload-badge" hidden></span></a>
@@ -235,6 +237,6 @@
 <div id="layer"></div>
 <div id="toasts" aria-live="polite"></div>
 <audio id="audio" preload="auto" x-webkit-airplay="allow"></audio>
-<noscript>Onde a besoin de JavaScript.</noscript>
+<noscript>Loom a besoin de JavaScript.</noscript>
 </body>
 </html>

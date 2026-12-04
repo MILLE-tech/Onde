@@ -1,4 +1,4 @@
-// Onde — point d'entrée : routeur, lecteur, barre latérale, raccourcis.
+// Loom — point d'entrée : routeur, lecteur, barre latérale, raccourcis.
 import { dev } from "./devhooks.js"; // en premier : la console (F7) note tout dès le chargement
 import { api, bus, trackCache, contextTracks, toggleLike, bindPageOwner, hasCachedPages, keptPage } from "./api.js";
 import { $, $$, esc, enc, icon, fmtTime, cover, likedCover, isMobile, storage } from "./util.js";
@@ -81,7 +81,7 @@ const scrolls = new Map();
 let cleanup = null;
 let currentRoute = "home";
 let renderSeq = 0;
-let pageTitle = "Onde";
+let pageTitle = "Loom";
 const lastRender = { offline: false, failed: false }; // comment la page affichée a été faite
 let topTitleKey = null;
 
@@ -515,7 +515,7 @@ function deviceMenu(anchor) {
       onClick: () => a.remote.prompt().catch((err) => {
         if (err.name === "NotAllowedError" || err.name === "AbortError") return; // fenêtre fermée
         toast(a.currentSrc.startsWith("blob:") ? "Un titre téléchargé sur l'appareil ne peut pas être envoyé au Chromecast."
-          : location.protocol === "https:" ? "Le Chromecast ne peut pas lire depuis Onde en HTTPS (certificat privé) : désactive le HTTPS pour l'utiliser."
+          : location.protocol === "https:" ? "Le Chromecast ne peut pas lire depuis Loom en HTTPS (certificat privé) : désactive le HTTPS pour l'utiliser."
           : "Aucun appareil Chromecast compatible trouvé sur le Wi-Fi.", { error: true });
       }),
     }] : []),
@@ -883,7 +883,7 @@ document.addEventListener("keydown", (e) => {
   // serveur éteint : de la musique téléchargée OU des pages gardées suffisent pour ouvrir l'appli en mode hors connexion
   const keptPages = !info && !offline.hasDownloads ? await hasCachedPages().catch(() => false) : false;
   if (!info && !offline.hasDownloads && !keptPages) {
-    view.innerHTML = `<div class="page">${emptyState("speaker", "Serveur injoignable", "Vérifie que le Raspberry Pi est allumé et que tu es sur le même Wi-Fi. Onde se reconnecte tout seul dès qu'il répond.", `<button class="btn white" onclick="location.reload()">Réessayer</button>`)}</div>`;
+    view.innerHTML = `<div class="page">${emptyState("speaker", "Serveur injoignable", "Vérifie que le Raspberry Pi est allumé et que tu es sur le même Wi-Fi. Loom se reconnecte tout seul dès qu'il répond.", `<button class="btn white" onclick="location.reload()">Réessayer</button>`)}</div>`;
     offline.addEventListener("status", () => { if (!offline.active) location.reload(); });
     return;
   }

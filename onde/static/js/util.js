@@ -50,7 +50,8 @@ export function hue(str) {
 
 // --- pochettes -----------------------------------------------------------
 const SIZES = [96, 192, 384, 768, 1000];
-export const coverUrl = (id, size = 384) => (id ? `/api/cover/${id}/${size}` : "");
+// une URL http passée comme pochette (titre du net) est utilisée telle quelle
+export const coverUrl = (id, size = 384) => (!id ? "" : /^https?:/.test(id) ? id : `/api/cover/${id}/${size}`);
 // pochettes gardées sur l'appareil (écoute hors connexion) : (id, taille) -> URL locale ou null
 let localCover = () => null;
 let offlineNow = () => false;

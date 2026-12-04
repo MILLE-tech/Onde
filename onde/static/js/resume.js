@@ -1,5 +1,5 @@
 // Reprise sur un autre appareil : chaque appareil dit régulièrement au serveur où il en est ;
-// en ouvrant Onde ailleurs, on propose de reprendre au même endroit.
+// en ouvrant Loom ailleurs, on propose de reprendre au même endroit.
 import { api } from "./api.js";
 import { storage, fmtTime } from "./util.js";
 import { toast } from "./ui.js";

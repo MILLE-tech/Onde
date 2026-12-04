@@ -297,6 +297,40 @@ def search_online(query: str, kind: str = "album", limit: int = 12) -> dict:
     return {"results": results, "errors": errors, "offline": offline}
 
 
+def net_radio(seed: str, limit: int = 25) -> list[dict]:
+    """Titres « du même style » pour la lecture automatique : la radio Deezer de l'artiste (ses
+    titres mêlés à ceux d'artistes proches). Repli : simple recherche de titres au nom de l'artiste."""
+    seed = (seed or "").strip()
+    if not seed:
+        return []
+    try:
+        arts = _deezer_search("artist", seed, 1)
+        if arts:
+            data = deezer_api(f"https://api.deezer.com/artist/{arts[0]['id']}/radio?limit={limit}")
+            err = data.get("error") if isinstance(data, dict) else None
+            if not err:
+                return _net_tracks(data.get("data") or [])
+    except Exception as exc:
+        log.info("radio Deezer impossible (%s) : %s", seed, exc)
+    try:
+        return _net_tracks(_deezer_search("track", seed, limit))
+    except Exception:
+        return []
+
+
+def _net_tracks(rows: list[dict]) -> list[dict]:
+    """Réponse brute Deezer → titres nets pour la file : titre, artiste, album, durée, pochette."""
+    out = []
+    for r in rows:
+        alb = r.get("album") or {}
+        title, artist = r.get("title") or "", (r.get("artist") or {}).get("name", "")
+        if not title or not artist:
+            continue
+        out.append({"title": title, "artist": artist, "album": alb.get("title") or "",
+                    "dur": r.get("duration") or 0, "thumb": alb.get("cover_medium") or ""})
+    return out
+
+
 def _itunes_meta(query: str, limit: int) -> list[dict]:
     params = urllib.parse.urlencode({"term": query, "entity": "song", "media": "music", "limit": limit,
                                      "country": "FR"})

@@ -53,7 +53,7 @@ function deviceSection() {
       <div class="sc-text"><h3>Écoute hors connexion</h3><p>${cols
         ? `${plural(n, "titre", "titres")} (${plural(cols, "album ou playlist", "albums ou playlists")}) · ${fmtSize(offline.totalBytes)} gardés sur cet appareil${offline.busy ? " · téléchargement en cours" : ""}.`
         : "Touche le bouton de téléchargement d'un album, d'une playlist ou de tes titres likés pour les écouter même sans le Pi (voiture, métro, voyage…)."}
-        <br><span class="dim">Chaque appareil a ses propres téléchargements, liés à l'adresse utilisée pour ouvrir Onde.</span></p></div>
+        <br><span class="dim">Chaque appareil a ses propres téléchargements, liés à l'adresse utilisée pour ouvrir Loom.</span></p></div>
       <a class="btn" href="#/downloads">${icon("download-circle")} ${cols ? "Voir" : "Ouvrir"}</a>
     </div>
     <div class="settings-card">
@@ -147,7 +147,7 @@ const RANGES = [[7, "7 jours"], [30, "30 jours"], [365, "12 mois"], [0, "Depuis 
 export const wrapped = (el, params) => wrappedView(el, params, page);
 
 export async function stats(el) {
-  document.title = "Statistiques · Onde";
+  document.title = "Statistiques · Loom";
   page.setColor("#2b2356");
   let days = storage.get("onde.stats.days", 30);
   el.innerHTML = `<div class="page stats-page">
@@ -306,10 +306,10 @@ async function showQuality() {
 
 // ---------------------------------------------------------------- réglages
 const PREFS = [
-  ["autoplay", "Lecture automatique", "Quand la file d'attente se termine, Onde continue avec des titres similaires."],
+  ["autoplay", "Lecture automatique", "Quand la file d'attente se termine, Loom continue avec des titres similaires."],
   ["normalize", "Volume égalisé", "Tous les titres au même volume (norme EBU R128), sans les faire saturer. Sur iPhone, seul le mode enceinte en profite (iOS verrouille le volume des pages web)."],
   ["online_lyrics", "Paroles en ligne", "Cherche tout seul, en arrière-plan, les paroles synchronisées de tes titres sur LRCLIB (base libre et gratuite), et réessaie régulièrement tant qu'elles ne sont pas trouvées. Les paroles non synchronisées peuvent ensuite être calées sur la voix par l'IA (ci-dessous)."],
-  ["starter_pack", "Playlist de départ", "Au premier démarrage, Onde télécharge tout seul la playlist de départ (Mastu, JOYCA, Dominic Fike, Black M…). Les titres déjà présents sont sautés."],
+  ["starter_pack", "Playlist de départ", "Au premier démarrage, Loom télécharge tout seul la playlist de départ (Mastu, JOYCA, Dominic Fike, Black M…). Les titres déjà présents sont sautés."],
   ["shorten_titles", "Titres raccourcis", "Retire des noms les émojis, « [AMV] », « 4K », « Sub. Español », « || »… (« MOONLIGHT🌙~ Kali Uchis || [AMV] 4K » devient « MOONLIGHT — Kali Uchis »). Fait au démarrage et à chaque ajout ; tes fichiers ne sont pas modifiés."],
   ["remove_unwanted", "Retirer « Slowed » et « Reverb »", "Les morceaux dont le titre ou le nom de fichier contient un de ces mots sont mis automatiquement à la corbeille ci-dessous (récupérables 30 jours)."],
   ["artist_images", "Photos d'artistes", "Récupère la photo de chaque artiste depuis Deezer."],
@@ -325,7 +325,7 @@ const sw = (key, on, disabled = false) =>
   `<label class="switch"><input type="checkbox" data-pref="${key}"${on ? " checked" : ""}${disabled ? " disabled" : ""}><span class="sw-track"><span class="sw-thumb"></span></span></label>`;
 
 export async function settingsView(el) {
-  document.title = "Réglages · Onde";
+  document.title = "Réglages · Loom";
   page.setColor("#23232f");
   const info = await api.get("/api/info");
   setMe(info);
@@ -338,7 +338,7 @@ export async function settingsView(el) {
     <section class="qr-card">
       <img class="qr" src="/api/qr.svg?text=${enc(url)}" alt="QR code vers ${esc(url)}" width="148" height="148">
       <div>
-        <h3>Ouvre Onde sur ton téléphone</h3>
+        <h3>Ouvre Loom sur ton téléphone</h3>
         <p class="muted">Scanne ce code avec l'appareil photo, ou tape l'adresse dans le navigateur (même Wi-Fi) :</p>
         <div class="urls">${info.urls.map((u) => `<code>${esc(u)}</code>`).join("")}</div>
         <p class="dim" style="font-size:12px;margin:10px 0 0">Ajoute ensuite la page à l'écran d'accueil pour l'ouvrir comme une app.</p>
@@ -388,7 +388,7 @@ export async function settingsView(el) {
 
     <h2 class="set-title">Recherche des paroles</h2>
     <div class="settings-card"><div class="sc-text"><h3>Paroles trouvées toutes seules</h3>
-      <p>Onde regarde d'abord le fichier (.lrc, tags, .txt), puis LRCLIB, pour toute ta bibliothèque, en commençant par le titre que tu lances. Les paroles non synchronisées sont remplacées par une version synchronisée dès qu'elle existe, ou calées par l'IA ci-dessous.</p>
+      <p>Loom regarde d'abord le fichier (.lrc, tags, .txt), puis LRCLIB, pour toute ta bibliothèque, en commençant par le titre que tu lances. Les paroles non synchronisées sont remplacées par une version synchronisée dès qu'elle existe, ou calées par l'IA ci-dessous.</p>
       <p class="dim" style="margin-top:6px" data-lyr-status>…</p></div>
       <button class="btn sm" data-lyr-retry-all>Tout rechercher</button>
     </div>
@@ -431,7 +431,7 @@ export async function settingsView(el) {
     <div class="settings-card">
       <div class="sc-text"><h3>Mode enceinte</h3><p>${info.pi
         ? "Choisis « Raspberry Pi » avec le bouton appareil du lecteur : la musique sort des haut-parleurs du Pi (HDMI, USB, Bluetooth) et continue même téléphone éteint."
-        : "Indisponible : installe mpv sur le Pi (<code>sudo apt install mpv</code>) puis relance Onde."}</p></div>
+        : "Indisponible : installe mpv sur le Pi (<code>sudo apt install mpv</code>) puis relance Loom."}</p></div>
       <span class="chip ${info.pi ? "on" : ""}" style="pointer-events:none">${info.pi ? "Prêt" : "mpv absent"}</span>
     </div>
     ${info.pi ? `<div class="settings-card">
@@ -471,7 +471,7 @@ export async function settingsView(el) {
     <div class="settings-card" style="flex-wrap:wrap">
       <div class="sc-text" style="flex-basis:100%"><h3>Sauvegarde automatique</h3><p>Chaque jour, une copie de la base (profils, likes, playlists, historique, réglages, paroles) — les 14 dernières sont gardées. Mets-la sur un autre disque ou un dossier synchronisé (Google Drive, OneDrive…), et ajoute une phrase secrète pour la <b>chiffrer</b>.</p>
         <div class="form" style="margin-top:10px;gap:10px">
-          <label>Dossier<input class="field" id="bk-dir" placeholder="(dans les données d'Onde)" spellcheck="false"></label>
+          <label>Dossier<input class="field" id="bk-dir" placeholder="(dans les données d'Loom)" spellcheck="false"></label>
           <label>Phrase secrète (chiffrement)<input class="field" id="bk-pass" type="password" autocomplete="new-password" placeholder="8 caractères ou plus — garde-la bien"></label>
           <label class="dim" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bk-auto"> Sauvegarde automatique chaque jour</label>
         </div>
@@ -491,12 +491,12 @@ export async function settingsView(el) {
 
     <div class="admin-only">
     <h2 class="set-title">Mise à jour</h2>
-    <div class="settings-card"><div class="sc-text"><h3>Onde ${esc(info.version)}</h3>
-      <p id="upd-txt">Choisis le nouveau zip d'Onde (onde-tout.zip) : le code est remplacé, tes réglages, ta musique et tes données sont gardés, puis Onde redémarre. L'ancienne version est gardée au cas où.</p></div>
+    <div class="settings-card"><div class="sc-text"><h3>Loom ${esc(info.version)}</h3>
+      <p id="upd-txt">Choisis le nouveau zip d'Loom (onde-tout.zip) : le code est remplacé, tes réglages, ta musique et tes données sont gardés, puis Loom redémarre. L'ancienne version est gardée au cas où.</p></div>
       <label class="btn white" id="upd-btn">${icon("upload")} Installer une mise à jour<input type="file" accept=".zip,application/zip" id="upd-file" hidden></label>
     </div>
     <div class="settings-card" style="flex-wrap:wrap"><div class="sc-text" style="flex-basis:100%"><h3>Mise à jour automatique</h3>
-      <p>À chaque démarrage (puis toutes les 12 h), en arrière-plan : si une nouvelle version existe, elle s'installe toute seule et Onde redémarre. Les téléphones avec l'appli reçoivent ensuite la nouvelle appli.</p>
+      <p>À chaque démarrage (puis toutes les 12 h), en arrière-plan : si une nouvelle version existe, elle s'installe toute seule et Loom redémarre. Les téléphones avec l'appli reçoivent ensuite la nouvelle appli.</p>
       <div class="ask-form" style="margin-top:10px"><input class="field" id="upd-src" placeholder="pseudo/depot (GitHub) ou https://…/onde.json" spellcheck="false">
         <button class="btn" data-upd-save>Enregistrer</button><button class="btn" data-upd-check>${icon("refresh")} Vérifier maintenant</button></div>
       <p class="dim" id="upd-status" style="margin-top:8px;font-size:13px"></p></div>
@@ -513,7 +513,7 @@ export async function settingsView(el) {
         <div><span>File d'attente</span><kbd>Q</kbd></div><div><span>Plein écran</span><kbd>F</kbd></div>
         <div><span>Rechercher</span><kbd>/</kbd></div><div><span>Tout sélectionner</span><span><kbd>Ctrl</kbd> <kbd>A</kbd></span></div>
       </div></section>
-    <p class="dim" style="font-size:12px;margin-top:28px">Onde ${esc(info.version)} · ${info.password ? "profils activés (connexion obligatoire)" : "accès libre sur le réseau local"} · ${info.ffmpeg ? "ffmpeg présent (conversion et analyse du volume)" : "ffmpeg absent"} · formats : ${info.formats.join(" ")}</p>
+    <p class="dim" style="font-size:12px;margin-top:28px">Loom ${esc(info.version)} · ${info.password ? "profils activés (connexion obligatoire)" : "accès libre sur le réseau local"} · ${info.ffmpeg ? "ffmpeg présent (conversion et analyse du volume)" : "ffmpeg absent"} · formats : ${info.formats.join(" ")}</p>
   </div>`;
 
   // préférences
@@ -614,11 +614,11 @@ export async function settingsView(el) {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
-    if (!(await confirmDialog({ title: "Installer cette mise à jour ?", text: `« ${f.name} » (${fmtSize(f.size)}) remplace le code d'Onde, puis Onde redémarre.`, ok: "Installer", danger: false }))) return;
+    if (!(await confirmDialog({ title: "Installer cette mise à jour ?", text: `« ${f.name} » (${fmtSize(f.size)}) remplace le code d'Loom, puis Loom redémarre.`, ok: "Installer", danger: false }))) return;
     toast("Installation de la mise à jour…", { timeout: 8000 });
     try {
       const r = await api.post("/api/update", f);
-      toast(`Onde ${r.from} → ${r.to} : ${r.restarting ? "redémarrage…" : "redémarre Onde pour terminer"}`, { timeout: 10000 });
+      toast(`Loom ${r.from} → ${r.to} : ${r.restarting ? "redémarrage…" : "redémarre Loom pour terminer"}`, { timeout: 10000 });
       if (r.restarting) setTimeout(() => location.reload(), 7000);
     } catch (err) { toastError(err); }
   });
@@ -644,9 +644,9 @@ export async function settingsView(el) {
       if (e.target.closest("[data-bk-run]")) { const r = await api.post("/api/backup/run"); toast(`Sauvegarde écrite : ${r.file}`); bkLoad(); }
       const rb = e.target.closest("[data-bk-restore]");
       if (rb) {
-        if (!(await confirmDialog({ title: "Restaurer cette sauvegarde ?", text: `La base actuelle est remplacée par « ${rb.dataset.bkRestore} » (elle est gardée à côté, au cas où). Onde redémarre.`, ok: "Restaurer" }))) return;
+        if (!(await confirmDialog({ title: "Restaurer cette sauvegarde ?", text: `La base actuelle est remplacée par « ${rb.dataset.bkRestore} » (elle est gardée à côté, au cas où). Loom redémarre.`, ok: "Restaurer" }))) return;
         const r = await api.post("/api/backup/restore", { name: rb.dataset.bkRestore });
-        toast(r.restarting ? "Restauration : Onde redémarre…" : "Restauration prête : redémarre Onde pour l'appliquer", { timeout: 8000 });
+        toast(r.restarting ? "Restauration : Loom redémarre…" : "Restauration prête : redémarre Loom pour l'appliquer", { timeout: 8000 });
         if (r.restarting) setTimeout(() => location.reload(), 6000);
       }
     } catch (err) { toastError(err); }

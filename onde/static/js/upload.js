@@ -321,19 +321,19 @@ export function renderImport(el, info) {
           <button class="btn ghost sm" type="button" id="batch-cancel" hidden>${icon("close")} Annuler le reste</button>
         </div>
       </form>
-      <p class="dim" style="font-size:12px;margin:8px 0 0">Une musique par ligne, numérotée ou non (« Artiste – Titre » ou juste le titre). Onde les télécharge une par une, dans l'ordre de la liste, et les ajoute au fur et à mesure ci-dessous.</p>
+      <p class="dim" style="font-size:12px;margin:8px 0 0">Une musique par ligne, numérotée ou non (« Artiste – Titre » ou juste le titre). Loom les télécharge une par une, dans l'ordre de la liste, et les ajoute au fur et à mesure ci-dessous.</p>
       <form class="url-form" id="playlist-form" style="margin-top:14px">
         <input class="field" name="purl" type="text" placeholder="…ou colle un lien de playlist YouTube, SoundCloud, Deezer ou Spotify">
         <button class="btn" type="submit" id="playlist-go">${icon("link")} Charger la liste</button>
       </form>
-      <p class="dim" style="font-size:12px;margin:8px 0 0">Onde récupère l'ordre et les titres de la playlist, puis les télécharge un par un comme ci-dessus. Spotify n'a pas d'API publique officielle pour ça : ça marche la plupart du temps, mais peut casser si Spotify change son site — colle plutôt les titres à la main si ça échoue.</p>
+      <p class="dim" style="font-size:12px;margin:8px 0 0">Loom récupère l'ordre et les titres de la playlist, puis les télécharge un par un comme ci-dessus. Spotify n'a pas d'API publique officielle pour ça : ça marche la plupart du temps, mais peut casser si Spotify change son site — colle plutôt les titres à la main si ça échoue.</p>
     </details>
     <div class="jobs" id="jobs"></div>
     <div class="tips">
-      <div class="tip" id="tip-dl">${icon("search")}<b>Télécharger par nom</b><p>Tape le nom d'un titre (ex. « Daft Punk - Get Lucky ») : Onde regarde d'abord ses vraies infos (titre, artiste, durée) puis compare plusieurs résultats YouTube — et SoundCloud en repli — pour choisir le meilleur (audio officiel, bonne durée, sans live ni remix), le télécharge en MP3 et écrit tags + pochette automatiquement.</p></div>
-      <div class="tip">${icon("image")}<b>Pochettes automatiques</b><p>La pochette intégrée au MP3 est utilisée. Sinon, Onde la cherche en ligne${info && !info.autoCovers ? " (désactivé dans la config)" : ""}. Tu peux la changer à tout moment depuis l'album.</p></div>
+      <div class="tip" id="tip-dl">${icon("search")}<b>Télécharger par nom</b><p>Tape le nom d'un titre (ex. « Daft Punk - Get Lucky ») : Loom regarde d'abord ses vraies infos (titre, artiste, durée) puis compare plusieurs résultats YouTube — et SoundCloud en repli — pour choisir le meilleur (audio officiel, bonne durée, sans live ni remix), le télécharge en MP3 et écrit tags + pochette automatiquement.</p></div>
+      <div class="tip">${icon("image")}<b>Pochettes automatiques</b><p>La pochette intégrée au MP3 est utilisée. Sinon, Loom la cherche en ligne${info && !info.autoCovers ? " (désactivé dans la config)" : ""}. Tu peux la changer à tout moment depuis l'album.</p></div>
       <div class="tip">${icon("folder")}<b>Copie directe sur le Pi</b><p>Tu peux aussi copier des dossiers dans <code>${esc(info ? info.musicDir : "~/Musique")}</code> (clé USB, partage réseau…) : ils sont détectés automatiquement.</p></div>
-      <div class="tip">${icon("lock")}<b>Écran verrouillé</b><p>Sur téléphone, la musique continue écran éteint, avec les commandes sur l'écran de verrouillage. Ajoute Onde à l'écran d'accueil pour l'ouvrir comme une app.</p></div>
+      <div class="tip">${icon("lock")}<b>Écran verrouillé</b><p>Sur téléphone, la musique continue écran éteint, avec les commandes sur l'écran de verrouillage. Ajoute Loom à l'écran d'accueil pour l'ouvrir comme une app.</p></div>
     </div>
   </div>`;
   const dz = $("#dz", el);
@@ -382,7 +382,7 @@ export function renderImport(el, info) {
   api.get("/api/download-available").then((r) => {
     if (r.available) return;
     const tip = $("#tip-dl", el);
-    if (tip) tip.innerHTML = `${icon("close")}<b>Téléchargement par nom indisponible</b><p>Le serveur n'a pas <code>yt-dlp</code> installé. Dans le dossier d'Onde, sur le Pi : <code>.venv/bin/pip install -U yt-dlp</code> (sous Windows : <code>.venv\\Scripts\\pip install -U yt-dlp</code>), puis redémarre Onde. En attendant, colle un lien direct.</p>`;
+    if (tip) tip.innerHTML = `${icon("close")}<b>Téléchargement par nom indisponible</b><p>Le serveur n'a pas <code>yt-dlp</code> installé. Dans le dossier d'Loom, sur le Pi : <code>.venv/bin/pip install -U yt-dlp</code> (sous Windows : <code>.venv\\Scripts\\pip install -U yt-dlp</code>), puis redémarre Loom. En attendant, colle un lien direct.</p>`;
   }).catch(() => {});
   const list = $("#jobs", el);
   list.addEventListener("click", (e) => {

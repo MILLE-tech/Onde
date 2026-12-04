@@ -111,7 +111,7 @@ class Offline extends EventTarget {
     try {
       [cols, tracks, audio, covers, queue] = await Promise.all(["collections", "tracks", "audio", "covers", "queue"].map(all));
     } catch {
-      this.supported = false; // stockage de l'appareil illisible (ex. Safari) : Onde marche sans
+      this.supported = false; // stockage de l'appareil illisible (ex. Safari) : Loom marche sans
       return;
     }
     for (const c of cols) this.collections.set(c.key, c);

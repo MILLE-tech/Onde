@@ -223,6 +223,20 @@ CREATE TABLE IF NOT EXISTS artists(
     locked INT NOT NULL DEFAULT 0,
     tried REAL
 );
+CREATE TABLE IF NOT EXISTS net_wants(
+    id INTEGER PRIMARY KEY,
+    user_id INT NOT NULL,
+    action TEXT NOT NULL,
+    playlist_id INT,
+    query TEXT NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    track_id INT,
+    error TEXT,
+    created REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_net_wants_user ON net_wants(user_id, status);
 """
 
 # colonnes ajoutées après la 1re version : (table, colonne, déclaration)

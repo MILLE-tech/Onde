@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Onde — playlist partagée</title><meta name="theme-color" content="#08080b"><link rel="icon" href="/static/icons/icon-192.png">
+<title>Loom — playlist partagée</title><meta name="theme-color" content="#08080b"><link rel="icon" href="/static/icons/icon-192.png">
 <meta name="robots" content="noindex">
 <style>
 :root{color-scheme:dark;--a:#ff7a6e}*{box-sizing:border-box}
@@ -37,7 +37,7 @@ padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:none}
   <div class="bar"><button id="playall">▶ Tout écouter</button><button class="ghost" id="shuffle">🔀 Aléatoire</button></div>
   <p class="muted" id="desc" hidden></p>
   <div class="card" id="list"></div>
-  <p class="foot">Écoute seule · partagé depuis Onde</p>
+  <p class="foot">Écoute seule · partagé depuis Loom</p>
 </main>
 <div class="player" id="player"><div class="pin"><div class="ph" id="pcv"></div><div class="t"><b id="pt"></b><span id="pa"></span></div>
   <div class="ctl"><button class="ghost" id="prev" aria-label="Précédent">⏮</button><button id="pp" aria-label="Lecture/pause">⏸</button><button class="ghost" id="next" aria-label="Suivant">⏭</button></div></div>
@@ -95,7 +95,7 @@ padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:none}
   fetch(`/api/share/${token}`).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.detail || "Lien coupé"); return d; })
     .then((v) => {
       tracks = v.tracks;
-      document.title = `${v.name} · Onde`;
+      document.title = `${v.name} · Loom`;
       $("#name").textContent = v.name;
       const min = Math.round(v.duration / 60);
       $("#sub").textContent = `Par ${v.owner} · ${tracks.length} titre${tracks.length > 1 ? "s" : ""} · ${min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`}`;

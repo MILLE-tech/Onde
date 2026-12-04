@@ -456,6 +456,7 @@ _ADMIN_ONLY = re.compile(r"^/api/(dev/(logs|http|debug|info)|users|invites|activ
                          r"library/(export|scan|covers|artists|duplicates|quality)|tracks/batch|follow-check|remote(?!/url$)|align/install|backup|update|dashboard|pwreqs|asks/\d+/(approve|refuse|ai))")
 _LISTENER_WRITE = [
     ("POST", r"/api/tracks/\d+/played"), ("PUT", r"/api/liked/\d+"), ("DELETE", r"/api/liked/\d+"),
+    ("POST", r"/api/net/want"),
     ("*", r"/api/playlists(/\d+(/.*)?)?"), ("*", r"/api/smart(/.*)?"),
     ("POST", r"/api/sync/broadcast"), ("POST", r"/api/pi/cmd"), ("POST", r"/api/dev/client"),
     ("*", r"/api/me(/.*)?"), ("POST", r"/api/settings/password"), ("*", r"/api/jam(/.*)?"),

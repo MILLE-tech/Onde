@@ -13,7 +13,7 @@
 //    à la même position), et surveillance des blocages de flux.
 //  - musique téléchargée (écoute hors connexion) : lue depuis l'appareil, sans réseau ; hors
 //    connexion, les titres absents de l'appareil sont sautés.
-import { api, trackCache, ensureTracks, emit as emitBus, OFFLINE_MSG } from "./api.js";
+import { api, trackCache, ensureTracks, emit as emitBus, netSrc, cacheNetTrack, OFFLINE_MSG } from "./api.js";
 import { shuffleArr, storage, canPlayExt, markUnplayable, artworkUrl } from "./util.js";
 import { offline } from "./offline.js";
 
@@ -197,6 +197,7 @@ export class Player extends EventTarget {
   /** Télécharge le titre `id` en entier, en tâche de fond peu prioritaire (45 Mo au plus). */
   async _memFetch(id) {
     if (id == null || this._mem.has(id) || this._memBusy.has(id) || offline.active || offline.url(id)) return;
+    if (trackCache.get(id)?.net) return; // titre du net : il reste en flux, on ne le pré-charge pas
     if (navigator.connection?.saveData) return;
     this._memBusy.add(id);
     const ctrl = new AbortController();
@@ -223,6 +224,7 @@ export class Player extends EventTarget {
   }
   _remoteSrc(id, retry = false) {
     const t = trackCache.get(id);
+    if (t?.net) return netSrc(t) + (retry ? `&r=${Date.now()}` : ""); // titre du net : flux relayé par le serveur
     let url = `/api/tracks/${id}/stream`;
     if (t && t.ext && !canPlayExt(t.ext)) url += "?t=1"; // format non lu par ce navigateur : converti par le Pi
     if (retry) url += `${url.includes("?") ? "&" : "?"}r=${Date.now()}`;
@@ -577,11 +579,33 @@ export class Player extends EventTarget {
     if (this.index < this.queue.length - 2) return;
     this._autoLoading = true;
     const seeds = this.queue.slice(Math.max(0, this.index - 4), this.index + 1);
+    const seed = seeds.map((id) => trackCache.get(id)).filter((t) => t?.net).pop();
+    if (seed) { this._autoNet(seed); return; } // file du net : on enchaîne sur le même style (radio)
     const exclude = this.queue.slice(-300);
     api.get(`/api/radio?tracks=${seeds.join(",")}&exclude=${exclude.join(",")}&limit=25`)
       .then((r) => {
         const ids = (r.tracks || []).map((t) => t.id).filter((id) => !this.queue.includes(id));
         if (!ids.length || this.mode !== "local" || !this.autoplay) return;
+        if (this.autoFrom < 0) this.autoFrom = this.queue.length;
+        this.queue.push(...ids);
+        if (this.original) this.original.push(...ids);
+        this.emit("queue");
+        this._save(true);
+      })
+      .catch(() => {})
+      .finally(() => { this._autoLoading = false; });
+  }
+
+  /** Fin d'un titre du net : des titres du même style (radio Deezer de l'artiste) prennent la suite,
+   * comme l'autoplay de Spotify. */
+  _autoNet(seed) {
+    api.get(`/api/net/radio?title=${encodeURIComponent(seed.title)}&artist=${encodeURIComponent(seed.artist)}`)
+      .then((r) => {
+        if (!this.autoplay || this.mode !== "local") return;
+        const have = new Set(this.queue);
+        const ids = (r.tracks || []).map((t) => ({ ...t, dur: t.dur || t.duration || 0 }))
+          .map(cacheNetTrack).filter((id) => !have.has(id));
+        if (!ids.length) return;
         if (this.autoFrom < 0) this.autoFrom = this.queue.length;
         this.queue.push(...ids);
         if (this.original) this.original.push(...ids);
@@ -676,8 +700,9 @@ export class Player extends EventTarget {
       if (!this.counted && t >= Math.min(30, (this.duration || 60) * 0.5)) {
         this.counted = true;
         const id = this.currentId;
-        api.post(`/api/tracks/${id}/played`).then(() => emitBus("played", { id }))
-          .catch((e) => { if (isNetErr(e)) offline.queuePlay(id); }); // hors connexion : compté plus tard
+        if (!trackCache.get(id)?.net)  // un titre du net n'est pas encore dans la bibliothèque : pas de stat
+          api.post(`/api/tracks/${id}/played`).then(() => emitBus("played", { id }))
+            .catch((e) => { if (isNetErr(e)) offline.queuePlay(id); }); // hors connexion : compté plus tard
       }
       if (this.duration && this.duration - t < 25) this._warmNext();
       if (t > 6 && this._memAsked !== this.index && !offline.active) {
@@ -917,10 +942,13 @@ export class Player extends EventTarget {
     try {
       ms.metadata = new MediaMetadata({
         title: t.title, artist: t.artist, album: t.album,
-        artwork: t.cover ? [192, 384, 768].map((s) => {
-          const src = artworkUrl(t.cover, s);
-          return { src: abs(src), sizes: `${s}x${s}`, type: src.startsWith("blob:") ? "image/webp" : "image/jpeg" };
-        }) : [{ src: abs("/static/icons/icon-512.png"), sizes: "512x512", type: "image/png" }],
+        artwork: t.net
+          ? (t.cover ? [{ src: abs(t.cover), sizes: "300x300", type: "image/jpeg" }]
+                     : [{ src: abs("/static/icons/icon-512.png"), sizes: "512x512", type: "image/png" }])
+          : (t.cover ? [192, 384, 768].map((s) => {
+            const src = artworkUrl(t.cover, s);
+            return { src: abs(src), sizes: `${s}x${s}`, type: src.startsWith("blob:") ? "image/webp" : "image/jpeg" };
+          }) : [{ src: abs("/static/icons/icon-512.png"), sizes: "512x512", type: "image/png" }]),
       });
     } catch { /* ignore */ }
   }

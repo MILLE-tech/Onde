@@ -114,8 +114,8 @@ function render(d) {
   } else if (d.instrumental) {
     box.innerHTML = `<div class="lyr-state"><svg class="ic lyr-ic"><use href="#i-note"/></svg><b>Morceau instrumental</b><p>Profite de la musique ♪</p></div>`;
   } else {
-    const auto = d.next_try ? `Onde continue de chercher tout seul (prochain essai ${when(d.next_try)}).` : "";
-    const why = d.offline ? "Le Pi n'a pas accès à Internet pour l'instant : Onde cherchera les paroles dès que la connexion reviendra." :
+    const auto = d.next_try ? `Loom continue de chercher tout seul (prochain essai ${when(d.next_try)}).` : "";
+    const why = d.offline ? "Le Pi n'a pas accès à Internet pour l'instant : Loom cherchera les paroles dès que la connexion reviendra." :
       d.error ? esc(d.error) : `Pas encore trouvées pour « ${esc(t?.title || "")} ». ${auto}`;
     box.innerHTML = `<div class="lyr-state" data-missing><svg class="ic lyr-ic"><use href="#i-lyrics"/></svg><b>Pas de paroles</b><p>${why}</p>
       <div class="lyr-actions"><button class="btn sm" data-lyr-retry>Chercher maintenant</button>${edit}</div>
