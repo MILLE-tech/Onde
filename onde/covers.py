@@ -396,7 +396,11 @@ def search_meta(query: str, limit: int = 10) -> dict:
                         results.append(r)
             except Exception as exc:
                 errors.append(f"{name} : {exc}")
-    out = {"results": results[:16], "errors": errors}
+    try:
+        artists = _deezer_artists(query, 8)  # la recherche d'un nom d'artiste doit montrer l'artiste
+    except Exception:
+        artists = []
+    out = {"results": results[:16], "artists": [{"name": a["title"], "cover": a["thumb"]} for a in artists], "errors": errors}
     with _meta_lock:
         if len(_meta_cache) > 128:
             for k in [k for k, (t, _) in _meta_cache.items() if now - t >= _META_TTL]:

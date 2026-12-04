@@ -1403,6 +1403,16 @@ def net_radio(title: str = "", artist: str = ""):
     return J({"tracks": covers.net_radio(seed, 25)})
 
 
+@app.get("/api/net/lyrics")
+def net_lyrics(title: str, artist: str = "", duration: float = 0):
+    """Paroles d'un titre écouté sur le net : recherche LRCLIB directe (rien n'est enregistré)."""
+    try:
+        d = lyrics.from_lrclib(title, artist, "", float(duration or 0))
+    except OSError:  # pas d'Internet : ce n'est pas un échec, Loom réessaiera tout seul
+        return J({**lyrics._empty(), "offline": True})
+    return J({"found": True, **d} if d else lyrics._empty())
+
+
 # ------------------------------------------------------------------ playlists
 @app.get("/api/playlists")
 def playlists():

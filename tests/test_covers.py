@@ -180,9 +180,23 @@ def test_search_meta_returns_preview_and_dedupes(http):
 def test_search_meta_caches_queries(http):
     http.routes["https://itunes.apple.com/search"] = httpx.Response(200, json={"results": []})
     http.routes["https://api.deezer.com/search/track"] = httpx.Response(200, json={"data": []})
+    http.routes["https://api.deezer.com/search/artist"] = httpx.Response(200, json={"data": []})
     covers.search_meta("Stromae")
     covers.search_meta("stromae")
-    assert len(http.requests) == 2  # 2 sources, une seule fois : la deuxième frappe sert le cache
+    assert len(http.requests) == 3  # 3 sources, une seule fois : la deuxième frappe sert le cache
+
+
+def test_search_meta_returns_artists(http):
+    http.routes["https://itunes.apple.com/search"] = httpx.Response(200, json={"results": []})
+    http.routes["https://api.deezer.com/search/track"] = httpx.Response(200, json={"data": []})
+    http.routes["https://api.deezer.com/search/artist"] = httpx.Response(200, json={"data": [
+        {"name": "Ninho", "nb_fan": 4200000, "picture_medium": "https://e-cdns.example.com/artist/med.jpg",
+         "picture_xl": "https://e-cdns.example.com/artist/xl.jpg"},
+        {"name": "Ninho", "nb_fan": 4200000}]})
+    out = covers.search_meta("ninho")
+    # les artistes remontent à part, sans doublon, avec leur photo de profil
+    assert [a["name"] for a in out["artists"]] == ["Ninho"]
+    assert out["artists"][0]["cover"].endswith("med.jpg")
 
 
 def test_deezer_quota_is_retried(http, monkeypatch):

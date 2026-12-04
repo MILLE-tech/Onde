@@ -105,7 +105,7 @@ export async function search(el, [raw = ""]) {
     const netEl = e.target.closest(".row.net");
     if (!netEl) return;
     const i = netTracks.findIndex((t) => netId(t) === netEl.dataset.net);
-    if (e.target.closest("[data-net-play]") || (!e.target.closest("button") && !e.target.closest(".c-like, .c-more"))) {
+    if (e.target.closest("[data-net-play]") || (!e.target.closest("button") && !e.target.closest("a") && !e.target.closest(".c-like, .c-more"))) {
       if (i >= 0) playNet(i);
       return;
     }
@@ -122,6 +122,7 @@ export async function search(el, [raw = ""]) {
 // relaie le flux, rien n'est enregistré) et se gardent d'un like ou d'un ajout en playlist.
 let netTracks = [];
 let netWants = [];
+let netArtists = [];
 
 async function renderNet(out, local, q, token) {
   let d = null, wants = [];
@@ -137,10 +138,22 @@ async function renderNet(out, local, q, token) {
   netTracks = (d?.results || []).filter((t) => t.title && t.artist
     && !localKeys.has(`${fold(t.title)}|${fold(t.artist)}`)
     && !seen.has(`${fold(t.title)}|${fold(t.artist)}`) && seen.add(`${fold(t.title)}|${fold(t.artist)}`));
-  if (!netTracks.length) { sec.remove(); return; }
-  sec.innerHTML = `<div class="tl no-album no-added">${netTracks.map(netRow).join("")}</div>`;
+  const arts = [];
+  for (const a of (d?.artists || []))
+    if (a.name && !arts.some((b) => fold(b.name) === fold(a.name))) arts.push(a);
+  netArtists = arts.slice(0, 8);
+  if (!netTracks.length && !netArtists.length) { sec.remove(); return; }
+  sec.innerHTML = (netArtists.length ? shelf("Artistes", netArtists.map(netArtistCard)) : "")
+    + (netTracks.length ? `<div class="tl no-album no-added">${netTracks.map(netRow).join("")}</div>` : "");
   $(".empty", out)?.remove();  // des titres trouvés sur le net : pas de « aucun résultat »
 }
+
+// Carte d'un artiste trouvé sur le net : le clic relance la recherche sur son nom (pas de page artiste sans téléchargement)
+const netArtistCard = (a) => `<div class="card round">
+  <div class="cv">${cover(a.cover, 384, a.name, "user", a.name)}</div>
+  <a class="card-link" href="#/search/${enc(a.name)}"><div class="c1 ell">${esc(a.name)}</div></a>
+  <div class="c2">Artiste · sur le net</div>
+</div>`;
 
 function netRow(t) {
   const w = netWants.find((x) => x.title === t.title && x.artist === t.artist && x.status !== "error");
@@ -149,7 +162,7 @@ function netRow(t) {
   return `<div class="row net" data-net="${esc(netId(t))}" tabindex="0">
     <div class="c-num"><button class="rowplay" tabindex="-1" data-net-play aria-label="Lire">${icon("play")}</button></div>
     <div class="c-title"><div class="rc">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</div>
-      <div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2">${esc(t.artist)}${t.album ? ` · ${esc(t.album)}` : ""}</div></div></div>
+      <div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2"><a href="#/search/${enc(t.artist)}">${esc(t.artist)}</a>${t.album ? ` · ${esc(t.album)}` : ""}</div></div></div>
     <div class="c-album">${esc(t.album || "")}</div>
     <div class="c-like"><button class="icon-btn like${done || want ? " on" : ""}${want ? " want" : ""}" data-net-like
       aria-label="${done ? "Dans tes titres likés" : "Liker : le titre sera téléchargé"}">${icon(done || want ? "heart-fill" : "heart")}</button></div>

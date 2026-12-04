@@ -73,8 +73,15 @@ async function load(id, force = false, spinner = !force) {
   let data = cache.get(id);
   if (!data) {
     if (spinner || !same) { current = -1; box.innerHTML = `<div class="lyr-state"><div class="spinner"></div></div>`; }
+    const net = String(id).startsWith("net:");
     try {
-      data = await api.get(`/api/tracks/${id}/lyrics${force ? "?force=1" : ""}`);
+      if (net) {
+        const t = player.current || {};
+        data = await api.get(`/api/net/lyrics?title=${enc(t.title || "")}&artist=${enc(t.artist || "")}&duration=${+(t.dur || 0)}`);
+        data.net = true;
+      } else {
+        data = await api.get(`/api/tracks/${id}/lyrics${force ? "?force=1" : ""}`);
+      }
       if (settled(data)) cache.set(id, data); // pas encore trouvées (ou en cours de calage) : on redemandera
     } catch (e) {
       data = { found: false, error: e.message };
@@ -82,7 +89,7 @@ async function load(id, force = false, spinner = !force) {
   }
   if (id !== trackId) return;
   render(data);
-  if (!settled(data) && visible) {
+  if (!settled(data) && visible && !data.net) {  // net : pas de recherche en tâche de fond, bouton « Chercher »
     const wait = aligning(data) ? (data.align.state === "running" ? RECHECK_ALIGN_MS : RECHECK_ALIGN_QUEUED_MS)
       : data.offline || data.error ? RECHECK_OFFLINE_MS : RECHECK_MS;
     recheck = setTimeout(() => { if (visible && trackId === id) load(id, false, false); }, wait);
@@ -100,7 +107,7 @@ function when(ts) {
 function render(d) {
   const t = player.current;
   lines = d.synced ? parseLRC(d.synced) : [];
-  const edit = `<button class="lyr-link" data-lyr-edit>${icon("edit", "sm")} ${d.found ? "Modifier" : "Ajouter des paroles"}</button>`;
+  const edit = d.net ? "" : `<button class="lyr-link" data-lyr-edit>${icon("edit", "sm")} ${d.found ? "Modifier" : "Ajouter des paroles"}</button>`;
   if (lines.length) {
     box.innerHTML = `<div class="lyr" data-synced="1">${lines.map((l, i) =>
       `<p class="lyr-line" data-i="${i}" data-t="${l.t.toFixed(2)}">${l.text ? esc(l.text) : "♪"}</p>`).join("")}</div>
@@ -116,10 +123,10 @@ function render(d) {
   } else {
     const auto = d.next_try ? `Loom continue de chercher tout seul (prochain essai ${when(d.next_try)}).` : "";
     const why = d.offline ? "Le Pi n'a pas accès à Internet pour l'instant : Loom cherchera les paroles dès que la connexion reviendra." :
-      d.error ? esc(d.error) : `Pas encore trouvées pour « ${esc(t?.title || "")} ». ${auto}`;
+      d.error ? esc(d.error) : d.net ? `Pas de paroles sur LRCLIB pour « ${esc(t?.title || "")} ».` : `Pas encore trouvées pour « ${esc(t?.title || "")} ». ${auto}`;
     box.innerHTML = `<div class="lyr-state" data-missing><svg class="ic lyr-ic"><use href="#i-lyrics"/></svg><b>Pas de paroles</b><p>${why}</p>
       <div class="lyr-actions"><button class="btn sm" data-lyr-retry>Chercher maintenant</button>${edit}</div>
-      <p class="dim" style="font-size:12px;margin-top:14px">Astuce : un fichier .lrc portant le même nom que le morceau est utilisé automatiquement.</p></div>`;
+      ${d.net ? "" : `<p class="dim" style="font-size:12px;margin-top:14px">Astuce : un fichier .lrc portant le même nom que le morceau est utilisé automatiquement.</p>`}</div>`;
   }
 }
 
