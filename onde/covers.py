@@ -311,6 +311,7 @@ def _itunes_meta(query: str, limit: int) -> list[dict]:
             "year": (r.get("releaseDate") or "")[:4], "genre": r.get("primaryGenreName") or "",
             "trackNo": r.get("trackNumber"), "discNo": r.get("discNumber"),
             "duration": round((r.get("trackTimeMillis") or 0) / 1000),
+            "preview": r.get("previewUrl") or "",
             "thumb": art.replace("100x100bb", "300x300bb") if art else "",
             "cover": art.replace("100x100bb", "1200x1200bb") if art else "",
         })
@@ -325,29 +326,51 @@ def _deezer_meta(query: str, limit: int) -> list[dict]:
             "source": "Deezer", "title": r.get("title") or "", "artist": (r.get("artist") or {}).get("name", ""),
             "album": alb.get("title") or "", "albumArtist": (r.get("artist") or {}).get("name", ""),
             "year": "", "genre": "", "trackNo": None, "discNo": None, "duration": r.get("duration") or 0,
+            "preview": r.get("preview") or "",
             "thumb": alb.get("cover_medium") or "", "cover": alb.get("cover_xl") or "",
         })
     return out
 
 
+_meta_cache: dict[str, tuple[float, dict]] = {}
+_meta_lock = threading.Lock()
+_META_TTL = 300.0
+
+
 def search_meta(query: str, limit: int = 10) -> dict:
-    """Infos complètes d'un titre (album, année, genre, n° de piste, pochette) pour compléter les tags."""
+    """Infos complètes d'un titre (album, année, genre, n° de piste, pochette, extrait 30 s) pour
+    compléter les tags ou montrer ce qui existe sur le net. Petite mémoire de 5 min : la recherche
+    web interroge ce service à chaque frappe, et Deezer ferme le robinet quand on insiste trop."""
     query = (query or "").strip()
     if not query:
         return {"results": [], "errors": []}
+    key = db.norm(query)
+    now = time.monotonic()
+    with _meta_lock:
+        hit = _meta_cache.get(key)
+        if hit and now - hit[0] < _META_TTL:
+            return hit[1]
     results, errors, seen = [], [], set()
     with ThreadPoolExecutor(2) as ex:
         futures = [(ex.submit(_itunes_meta, query, limit), "Apple Music"), (ex.submit(_deezer_meta, query, limit), "Deezer")]
         for fut, name in futures:
             try:
                 for r in fut.result():
-                    key = (db.norm(r["title"]), db.norm(r["artist"]), db.norm(r["album"]))
-                    if key not in seen:
-                        seen.add(key)
+                    key2 = (db.norm(r["title"]), db.norm(r["artist"]), db.norm(r["album"]))
+                    if key2 not in seen:
+                        seen.add(key2)
                         results.append(r)
             except Exception as exc:
                 errors.append(f"{name} : {exc}")
-    return {"results": results[:16], "errors": errors}
+    out = {"results": results[:16], "errors": errors}
+    with _meta_lock:
+        if len(_meta_cache) > 128:
+            for k in [k for k, (t, _) in _meta_cache.items() if now - t >= _META_TTL]:
+                _meta_cache.pop(k, None)
+            if len(_meta_cache) > 128:
+                _meta_cache.clear()
+        _meta_cache[key] = (now, out)
+    return out
 
 
 _junk = re.compile(

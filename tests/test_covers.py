@@ -153,6 +153,38 @@ def test_search_online_survives_one_source_down(http):
     assert out["errors"] and out["errors"][0].startswith("Deezer")
 
 
+def test_search_meta_returns_preview_and_dedupes(http):
+    http.routes["https://itunes.apple.com/search"] = httpx.Response(200, json={"results": [
+        {"trackName": "Alors on danse", "artistName": "Stromae", "collectionName": "Cheese",
+         "artworkUrl100": "https://is1.mzstatic.com/a/100x100bb.jpg",
+         "previewUrl": "https://audio.example.com/itunes.m4a", "trackTimeMillis": 210000}]})
+    http.routes["https://api.deezer.com/search/track"] = httpx.Response(200, json={"data": [
+        {"title": "Alors On Danse", "duration": 209,
+         "artist": {"name": "Stromae"}, "album": {"title": "Cheese",
+         "cover_medium": "https://e-cdns-images.example.com/medium.jpg",
+         "cover_xl": "https://e-cdns-images.example.com/xl.jpg"},
+         "preview": "https://cdns-preview.example.com/doublon.mp3"},
+        {"title": "Ta Fête", "duration": 191,
+         "artist": {"name": "Stromae"}, "album": {"title": "Racine carrée",
+         "cover_medium": "https://e-cdns-images.example.com/medium2.jpg",
+         "cover_xl": "https://e-cdns-images.example.com/xl2.jpg"},
+         "preview": "https://cdns-preview.example.com/deezer.mp3"}]})
+    out = covers.search_meta("stromae")
+    # le doublon Apple/Deezer (même titre, artiste et album) ne compte qu'une fois
+    assert [r["source"] for r in out["results"]] == ["Apple Music", "Deezer"]
+    assert out["results"][0]["preview"] == "https://audio.example.com/itunes.m4a"
+    assert out["results"][1]["preview"] == "https://cdns-preview.example.com/deezer.mp3"
+    assert out["results"][1]["duration"] == 191
+
+
+def test_search_meta_caches_queries(http):
+    http.routes["https://itunes.apple.com/search"] = httpx.Response(200, json={"results": []})
+    http.routes["https://api.deezer.com/search/track"] = httpx.Response(200, json={"data": []})
+    covers.search_meta("Stromae")
+    covers.search_meta("stromae")
+    assert len(http.requests) == 2  # 2 sources, une seule fois : la deuxième frappe sert le cache
+
+
 def test_deezer_quota_is_retried(http, monkeypatch):
     monkeypatch.setattr(covers, "DEEZER_QUOTA_WAIT", 0.0)
     answers = iter([httpx.Response(200, json={"error": {"code": 4, "message": "Quota limit exceeded"}}),

@@ -91,8 +91,9 @@ def http(monkeypatch):
 def _reset_memory_caches():
     """Remet à zéro les caches mémoire (réglages, catalogue des mixes, accès à distance) : sinon un test
     dépend de ceux qui l'ont précédé."""
-    from onde import discover, remote, settings
+    from onde import covers, discover, remote, settings
     settings._cache = None
     discover.invalidate()
     remote._cache.update(at=0.0, value=None)
+    covers._meta_cache.clear()
     yield

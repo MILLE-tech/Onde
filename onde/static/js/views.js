@@ -9,7 +9,7 @@ import {
 } from "./components.js";
 import { editAlbum, coverDialog, editPlaylist, deletePlaylist, download, playlistSubmenu, addToPlaylist, createPlaylist } from "./dialogs.js";
 import { openMenu, makeSortable, toast, toastError, openModal } from "./ui.js";
-import { renderImport } from "./upload.js";
+import { renderImport, importUrl } from "./upload.js";
 import { askTrack } from "./asks.js";
 import { publicBase, copy } from "./profiles.js";
 import { canImport, isAdmin } from "./profiles.js";
@@ -79,6 +79,7 @@ export async function search(el, [raw = ""]) {
   const out = $("#sr", el);
   const run = async (text) => {
     const token = ++searchSeq;
+    stopPreview();
     const url = text.trim() ? `#/search/${enc(text)}` : "#/search";
     if (location.hash !== url) history.replaceState(null, "", url);
     if (!text.trim()) {
@@ -91,8 +92,10 @@ export async function search(el, [raw = ""]) {
     if (token !== searchSeq) return;
     out.innerHTML = (r.shortened ? `<p class="suggest">Recherche raccourcie : « <b>${esc(r.shortened)}</b> »</p>` : "") + (r.suggestion ? `<p class="suggest">Résultats pour « <b>${esc(r.suggestion)}</b> » — aucun résultat exact pour « ${esc(text)} ».</p>` : "") + resultsHtml(r, r.suggestion || text)
       + `<div class="ask-cta listener-only"><div><b>Pas le bon titre ?</b><p class="muted">Demande « ${esc(text.trim())} » à l'admin : il l'ajoute à la bibliothèque (ou la mini IA décide au bout de 5 min).</p></div>
-        <button class="btn white" data-ask-q="${esc(text.trim())}">${icon("upload")} Demander ce titre</button></div>`;
+        <button class="btn white" data-ask-q="${esc(text.trim())}">${icon("upload")} Demander ce titre</button></div>`
+      + `<section class="section" id="net"><div class="sec-head"><h2>Sur le net</h2><span class="net-state muted">Recherche sur Deezer et Apple…</span></div></section>`;
     flushLists(out);
+    renderNet(out, r, text, token);
   };
   out.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-ask-q]");
@@ -100,9 +103,74 @@ export async function search(el, [raw = ""]) {
     b.disabled = true;
     try { await askTrack(b.dataset.askQ); b.innerHTML = `${icon("check")} Demandé`; } catch (err) { toastError(err); b.disabled = false; }
   });
+  out.addEventListener("click", async (e) => {
+    const play = e.target.closest("[data-net-play]");
+    if (play) { togglePreview(play); return; }
+    const imp = e.target.closest("[data-net-import]");
+    if (!imp || imp.disabled) return;
+    imp.disabled = true;
+    try { await importUrl(imp.dataset.netImport); }
+    finally { imp.disabled = false; imp.innerHTML = `${icon("download")} Importer`; }
+  });
   input.addEventListener("input", debounce(() => run(input.value).catch(toastError), 150));
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
   await run(q0);
+}
+
+// ---------------------------------------------------------------- extraits du net
+let netAudio = null;
+let netBtn = null;
+
+function stopPreview() {
+  if (netAudio) { netAudio.pause(); netAudio.src = ""; netAudio = null; }
+  if (netBtn) { netBtn.innerHTML = icon("play"); netBtn.closest(".net-row")?.classList.remove("playing"); netBtn = null; }
+}
+
+function togglePreview(btn) {
+  if (netBtn === btn) { stopPreview(); return; }
+  stopPreview();
+  const audio = new Audio(btn.dataset.netPlay);
+  netAudio = audio;
+  netBtn = btn;
+  btn.innerHTML = icon("pause");
+  btn.closest(".net-row")?.classList.add("playing");
+  const stop = () => { if (netAudio === audio) stopPreview(); };
+  audio.addEventListener("ended", stop);
+  audio.addEventListener("error", stop);
+  audio.play().catch(stop);
+}
+
+async function renderNet(out, local, q, token) {
+  let d = null;
+  try { d = await api.get(`/api/meta/search?q=${enc(q)}`); } catch { /* pas de réseau : section muette */ }
+  if (token !== searchSeq) return;
+  const sec = $("#net", out);
+  if (!sec) return;
+  const tracks = (d?.results || []).filter((t) => t.title);
+  if (!tracks.length) { sec.remove(); return; }
+  sec.innerHTML = `<div class="sec-head"><h2>Sur le net</h2><span class="net-state muted">Extrait 30 s · pas encore dans ta bibliothèque ? Importe-le</span></div>${netHtml(tracks, local.tracks)}`;
+}
+
+function netHtml(tracks, localTracks) {
+  const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const have = new Set((localTracks || []).map((t) => `${fold(t.title)}|${fold(t.artist)}`));
+  const seen = new Set();
+  const rows = [];
+  for (const t of tracks) {
+    const key = `${fold(t.title)}|${fold(t.artist)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const inLib = have.has(key);
+    rows.push(`<div class="net-row">
+      ${t.thumb ? `<img class="net-cover" src="${esc(t.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="net-cover ph">${icon("disc")}</span>`}
+      <span class="net-info"><span class="net-title ell">${esc(t.title)}</span><span class="muted ell">${esc(t.artist)}${t.album ? ` — ${esc(t.album)}` : ""}</span></span>
+      <span class="net-src">${esc(t.source || "")}</span>
+      <span class="net-dur muted">${t.duration ? fmtTime(t.duration) : ""}</span>
+      ${t.preview ? `<button class="net-btn" data-net-play="${esc(t.preview)}" aria-label="Écouter un extrait">${icon("play")}</button>` : ""}
+      ${canImport() ? (inLib ? `<span class="net-have">${icon("check")} déjà là</span>` : `<button class="btn white net-import" data-net-import="${esc(`${t.artist} - ${t.title}`)}">${icon("download")} Importer</button>`) : ""}
+    </div>`);
+  }
+  return rows.join("");
 }
 
 function browseHtml(genres) {
