@@ -909,7 +909,7 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   .row:active { background: #ffffff10; }
   .row:hover .rowplay { display: none; }
   .row:hover .c-num .n, .row:hover .c-num .eq { visibility: visible; }
-  .search-top { position: relative; margin: 0 0 20px; display: flex; }
+  .search-top { position: relative; top: auto; margin: 0 0 20px; display: flex; }
   .search-cancel { display: block; flex: none; }
   .search-box { max-width: none; }
   .search-top .search-box { background: var(--text); color: #000; height: 46px; }
