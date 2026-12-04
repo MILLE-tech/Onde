@@ -7,6 +7,7 @@ services:
     ports:
       - "30800:30800"
     environment:
+      ONDE_PORT: "30800"           # ton port, gardé : le conteneur écoute aussi dessus en interne
       ONDE_MUSIC_DIR: /music
       ONDE_DATA_DIR: /data
       ONDE_PI_PLAYER: "0"          # pas de mode enceinte dans le conteneur
