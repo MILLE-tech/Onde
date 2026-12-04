@@ -11,6 +11,18 @@
 <meta name="apple-mobile-web-app-title" content="Onde">
 <meta name="description" content="Ta musique, chez toi — serveur musical local.">
 <title>Onde</title>
+<script>
+// Thème appliqué avant la première peinture (Réglages → Apparence) : pas de flash au chargement.
+(() => {
+  try {
+    const accent = localStorage.getItem("onde.accent") || "corail";
+    const mode = localStorage.getItem("onde.mode") || "auto";
+    const light = mode === "light" || (mode === "auto" && matchMedia("(prefers-color-scheme: light)").matches);
+    document.documentElement.dataset.accent = accent;
+    document.documentElement.dataset.mode = light ? "light" : "dark";
+  } catch {}
+})();
+</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">

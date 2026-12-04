@@ -11,6 +11,7 @@ import { alignSection, bindAlign } from "./align.js";
 import { offline, autoOffline } from "./offline.js";
 import { appShellTip } from "./downloads.js";
 import { wrappedView } from "./wrapped.js";
+import { ACCENTS, ACCENT_HEX, mode, accent, setMode, setAccent } from "./theme.js";
 
 // ---------------------------------------------------------------- scrobbling (propre à chaque profil)
 function scrobbleHtml(st) {
@@ -352,6 +353,19 @@ export async function settingsView(el) {
       <a class="stat link" href="#/stats"><b>${icon("chart")}</b><span>Tes statistiques d'écoute</span></a>
     </div>
 
+    <h2 class="set-title">Apparence</h2>
+    <div class="settings-card" style="flex-wrap:wrap">
+      <div class="sc-text" style="flex-basis:100%"><h3>Corail nuit</h3><p>Mode sombre (noir grisé) ou clair (crème), et la couleur d'accent de toute l'interface. « Auto » suit le réglage de l'appareil.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn sm" data-theme-mode="dark">Sombre</button>
+        <button class="btn sm" data-theme-mode="light">Clair</button>
+        <button class="btn sm" data-theme-mode="auto">Auto</button>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+        ${ACCENTS.map(([id, label]) => `<button class="acc-sw" data-theme-accent="${id}" title="${label}" style="--sw:${ACCENT_HEX[id]}" aria-label="${label}"></button>`).join("")}
+      </div>
+    </div>
+
     ${profileSection(info)}
     ${adminSection(info)}
 
@@ -520,6 +534,17 @@ export async function settingsView(el) {
   });
   bindHttps(el, info);
   bindAndroidSettings(el);
+  const markTheme = () => {
+    $$("[data-theme-mode]", el).forEach((b) => b.classList.toggle("on", b.dataset.themeMode === mode()));
+    $$("[data-theme-accent]", el).forEach((b) => b.classList.toggle("on", b.dataset.themeAccent === accent()));
+  };
+  markTheme();
+  el.addEventListener("click", (e) => {
+    const m = e.target.closest("[data-theme-mode]");
+    if (m) { setMode(m.dataset.themeMode); markTheme(); return; }
+    const a = e.target.closest("[data-theme-accent]");
+    if (a) { setAccent(a.dataset.themeAccent); markTheme(); }
+  });
   const lyrStatus = () => api.get("/api/lyrics/status").then((s) => {
     const box = $("[data-lyr-status]", el);
     if (!box) return;

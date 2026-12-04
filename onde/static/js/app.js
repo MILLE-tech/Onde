@@ -23,6 +23,7 @@ import { bindSelection, handleRowClick, selecting, clear as clearSelection, star
 import { enqueue, filesFromDrop } from "./upload.js";
 import { bindSync } from "./sync.js";
 import { bindAndroid } from "./android.js";
+import { applyTheme } from "./theme.js";
 
 const main = $("#main");
 const view = $("#view");
@@ -37,6 +38,7 @@ let info = null;
 const cast = { airplay: false, airplayOn: false, remote: false, remoteOn: false };
 
 bindPlayerState(() => player.currentId, () => player.paused);
+applyTheme(); // Corail nuit : couleur d'accent + mode sombre/clair/auto (choisis dans Réglages)
 
 // Pochettes : elles apparaissent en fondu quand elles sont chargées (au lieu de sauter d'un coup)
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ld"); }, true);

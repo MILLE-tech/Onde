@@ -37,6 +37,7 @@ from .routes_maintenance import router as maintenance_router
 from .routes_pi import router as pi_router
 from .routes_playlists import _add_to_playlist
 from .routes_playlists import router as playlists_router
+from .routes_subsonic import router as subsonic_router
 from .routes_sync import router as sync_router
 from .web import (STREAMS_CLOSING, J, _404, _cover_from_request, _disposition, _flag, _int, _ints, _num, _playlist,
                   _check_public_url, _read_limited, _reindex, _stats, _text, _track_row, shared)
@@ -132,9 +133,9 @@ def _same(a: str, b: str) -> bool:
 # jamais compressés : flux audio, fichiers déjà compressés (zip, APK, images), flux en direct
 NO_GZIP = re.compile(r"^/api/(tracks/\d+/(stream|download)|albums/\d+/download|playlists/\d+/download"
                      r"|cover/|pi/events|sync/events|notifications|upload|share/[^/]+/stream/|library/export$"
-                     r"|app/apk)|^/static/icons/")
+                     r"|app/apk)|^/static/icons/|^/rest/")
 PUBLIC = ("/login", "/logout", "/invite/", "/forgot", "/reset/", "/jam/", "/api/jam/", "/share/", "/api/share/", "/conditions", "/api/terms", "/api/app/", "/api/auth/", "/static/icons/", "/manifest.webmanifest", "/favicon",
-          "/onde.crt", "/onde-cert.pem", "/sw.js")
+          "/onde.crt", "/onde-cert.pem", "/sw.js", "/rest/")  # /rest/ : API Subsonic, sa propre authentification
 
 
 class Guard:
@@ -1617,15 +1618,18 @@ def jam_start():
 
 
 @app.get("/api/jam")
-def jam_host(after: int = 0, now: int = 0):
-    """Pour l'hôte : les titres ajoutés par les invités depuis `after` (et le titre en cours, pour eux)."""
+def jam_host(after: int = 0, now: int = 0, playing: int = -1, after_cmd: int = 0):
+    """Pour l'hôte : les titres ajoutés par les invités depuis `after`, et les commandes des amis (jam)
+    depuis `after_cmd`. L'hôte publie aussi son état (titre en cours, lecture en cours ou en pause)."""
     me = users.current()
     j = jam.of_host(me["id"])
     if not j:
         return {"active": False}
-    jam.set_now(me["id"], now or None)
+    jam.set_state(me["id"], now or None, None if playing < 0 else bool(playing))
     return {"active": True, "token": j["token"], "path": f"/jam/{j['token']}", "expires": j["expires"],
-            "items": [i for i in j["items"] if i["n"] > after], "guests": len(j["guests"])}
+            "items": [i for i in j["items"] if i["n"] > after], "guests": len(j["guests"]),
+            "queue": j["items"], "participants": len(j["members"]) + 1,
+            "cmds": jam.take_commands(j, after_cmd), "cseq": j["cseq"]}
 
 
 @app.delete("/api/jam")
@@ -1678,6 +1682,67 @@ def jam_cover(token: str, cid: str):
     if not path:
         _404("Pochette introuvable")
     return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ------------------------------------------------------------------ mode jam (amis connectés : tout le monde contrôle)
+def _member_or_401():
+    me = users.current()
+    if users.is_guest():
+        raise HTTPException(401, "Connecte-toi avec ton profil Onde pour contrôler la soirée.")
+    return me
+
+
+@app.post("/api/jam/{token}/join")
+def jam_join(token: str):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    try:
+        me_j = jam.join(j, me["id"], me["name"])
+    except ValueError as exc:
+        raise HTTPException(403, str(exc))
+    return J(jam.member_view(j, me["id"]))
+
+
+@app.get("/api/jam/{token}/state")
+def jam_state(token: str, after: int = 0):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    jam.join(j, me["id"], me["name"])  # rafraîchit la présence (et rejoint à la première visite)
+    return J(jam.member_view(j, me["id"]))
+
+
+@app.post("/api/jam/{token}/cmd")
+def jam_cmd(token: str, body: dict = Body(...)):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    try:
+        c = jam.command(j, me["id"], me["name"], str(body.get("cmd") or ""), body.get("arg"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "n": c["n"]}
+
+
+@app.delete("/api/jam/{token}/items/{n}")
+def jam_remove(token: str, n: int):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    try:
+        jam.remove_item(j, n, me["id"], me["name"])
+    except KeyError:
+        _404("Titre déjà retiré de la file")
+    return {"ok": True}
+
+
+@app.post("/api/jam/{token}/move")
+def jam_move(token: str, body: dict = Body(...)):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    try:
+        jam.move_item(j, _int(body.get("n"), 0, 2 ** 62, "titre attendu"),
+                      _int(body.get("before") or 0, 0, 2 ** 62, "position attendue"), me["id"], me["name"])
+    except KeyError:
+        _404("Titre introuvable dans la file")
+    return {"ok": True}
 
 
 @app.get("/jam/{token}", response_class=HTMLResponse, include_in_schema=False)
@@ -2152,5 +2217,5 @@ def qr_svg(text: str = ""):
 # --------------------------------------------------------------------------- #
 # Routes rangées dans leurs fichiers : playlists, import, maintenance, Pi, synchronisation
 # --------------------------------------------------------------------------- #
-for _router in (playlists_router, import_router, maintenance_router, pi_router, sync_router):
+for _router in (playlists_router, import_router, maintenance_router, pi_router, sync_router, subsonic_router):
     app.include_router(_router)

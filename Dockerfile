@@ -21,7 +21,7 @@ ENV ONDE_HOST=0.0.0.0 \
     ONDE_DATA_DIR=/data \
     PYTHONUNBUFFERED=1
 
-EXPOSE 8000
+EXPOSE 30800
 VOLUME ["/music", "/data"]
 
 CMD ["python", "-m", "onde"]
