@@ -137,6 +137,11 @@ img { display: block; }
 
 .lib { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .lib-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 8px 20px; }
+.lib-tools { display: flex; gap: 2px; }
+.lib-q { margin: 0 12px 10px; width: calc(100% - 24px); height: 34px; border-radius: 17px; border: 0; outline: none;
+  background: var(--elev); color: var(--text); padding: 0 14px; font-size: 13px; }
+.lib-q:focus { background: var(--elev-2); }
+.lib-item.playing .li-1 { color: var(--accent); }
 .lib-title { display: flex; align-items: center; gap: 12px; color: var(--muted); font-weight: 700; font-size: 15px; }
 .lib-title .ic { width: 24px; height: 24px; }
 .lib-title:hover, .lib-title.on { color: var(--text); }
@@ -746,7 +751,7 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
 
 /* --- en-tête artiste : photo pleine largeur, comme Spotify (après la peau Apple : mêmes
    spécificités, donc l'ordre décide — le banner doit gagner sur le flou Apple) */
-.hero.banner { min-height: 320px; padding: 110px 32px 26px; }
+.hero.banner { position: relative; overflow: hidden; min-height: 320px; padding: 110px 32px 26px; }
 .hero.banner .hero-blur { display: none; }
 .hero.banner .hero-cover {
   position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; z-index: 0;

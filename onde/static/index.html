@@ -114,9 +114,14 @@
     </nav>
     <section class="panel lib">
       <header class="lib-head">
-        <a href="#/library" class="lib-title" data-nav="library"><svg class="ic"><use href="#i-library"/></svg><span>Bibliothèque</span></a>
-        <button class="icon-btn" data-act="new-playlist" title="Créer une playlist" aria-label="Créer une playlist"><svg class="ic"><use href="#i-plus"/></svg></button>
+        <a href="#/library" class="lib-title" data-nav="library"><svg class="ic"><use href="#i-library"/></svg><span>Ta bibliothèque</span></a>
+        <div class="lib-tools">
+          <button class="icon-btn" data-act="lib-search" title="Chercher dans ta bibliothèque" aria-label="Chercher dans ta bibliothèque"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="icon-btn" id="lib-sort" data-act="lib-sort" title="Trier : récents (cliquer pour A-Z)" aria-label="Trier la bibliothèque"><svg class="ic"><use href="#i-swap"/></svg></button>
+          <button class="icon-btn" data-act="new-playlist" title="Créer une playlist" aria-label="Créer une playlist"><svg class="ic"><use href="#i-plus"/></svg></button>
+        </div>
       </header>
+      <input id="lib-q" class="lib-q" placeholder="Chercher dans ta bibliothèque" hidden autocomplete="off">
       <div class="chips" id="lib-chips" role="tablist">
         <button class="chip on" data-libf="playlists">Playlists</button>
         <button class="chip" data-libf="albums">Albums</button>

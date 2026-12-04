@@ -309,12 +309,26 @@ document.addEventListener("click", async (e) => {
       case "back": if (navStack.length > 1) history.back(); else location.hash = "#/"; break;
       case "forward": history.forward(); break;
       case "shuffle": player.toggleShuffle(); break;
+      case "lib-search": {
+        const q = $("#lib-q");
+        if (!q) break;
+        q.hidden = !q.hidden;
+        if (!q.hidden) q.focus();
+        else { q.value = ""; applyLibFilter(); }
+        break;
+      }
+      case "lib-sort":
+        libSort = libSort === "az" ? "recent" : "az";
+        storage.set("onde.libsort", libSort);
+        renderSidebar();
+        break;
       default: break;
     }
   }
   const libf = t.closest("[data-libf]");
   if (libf) { libFilter = libf.dataset.libf; storage.set("onde.libf", libFilter); renderSidebar(); }
 });
+$("#lib-q")?.addEventListener("input", applyLibFilter);
 function cardKeyOf(el) {
   const card = el.closest(".card, .qt");
   if (!card) return null;
@@ -419,6 +433,16 @@ function markPlaying() {
     const on = !!key && !!fab && fab.dataset.play === key; // (en pause : badge figé, l'anim repart à la reprise)
     c.classList.toggle("playing", on);
     const holder = c.querySelector(".cv, .qt-cover");
+    if (!holder) return;
+    const eq = holder.querySelector(".cv-eq");
+    if (on && !eq) holder.insertAdjacentHTML("beforeend", `<span class="cv-eq eq"><i></i><i></i><i></i></span>`);
+    if (!on && eq) eq.remove();
+  });
+  // pastille équaliseur sur la ligne de la bibliothèque en cours de lecture
+  $$(".lib-item").forEach((a) => {
+    const on = !!key && a.dataset.playkey === key;
+    a.classList.toggle("playing", on);
+    const holder = a.querySelector(".li-cover");
     if (!holder) return;
     const eq = holder.querySelector(".cv-eq");
     if (on && !eq) holder.insertAdjacentHTML("beforeend", `<span class="cv-eq eq"><i></i><i></i><i></i></span>`);
@@ -708,7 +732,12 @@ np.addEventListener("touchend", (e) => {
 
 // ======================================================================== barre latérale
 let libFilter = storage.get("onde.libf", "playlists");
+let libSort = storage.get("onde.libsort", "recent"); // "recent" | "az"
 let sideSeq = 0;
+function applyLibFilter() {
+  const q = ($("#lib-q")?.value || "").trim().toLowerCase();
+  $$("#lib-list .lib-item").forEach((a) => { a.style.display = !q || a.textContent.toLowerCase().includes(q) ? "" : "none"; });
+}
 async function renderSidebar() {
   const box = $("#lib-list");
   $$("[data-libf]").forEach((c) => c.classList.toggle("on", c.dataset.libf === libFilter));
@@ -730,25 +759,35 @@ async function renderSidebar() {
       if (token !== sideSeq) return;
       box.innerHTML = html;
       highlightSidebar();
+      applyLibFilter();
+      markPlaying();
       return;
     }
     if (libFilter === "albums") {
-      const albums = await api.get("/api/albums?sort=played");
-      html = albums.slice(0, 300).map((a) => `<a class="lib-item" href="#/album/${a.id}"><div class="li-cover">${cover(a.cover, 96, a.name, "disc")}</div><div class="li-text"><div class="li-1 ell">${esc(a.single ? "Singles" : a.name)}</div><div class="li-2 ell">Album • ${esc(a.artist)}</div></div></a>`).join("");
+      const albums = await api.get(`/api/albums?sort=${libSort === "az" ? "name" : "played"}`);
+      html = albums.slice(0, 300).map((a) => `<a class="lib-item" data-playkey="album:${a.id}" href="#/album/${a.id}"><div class="li-cover">${cover(a.cover, 96, a.name, "disc")}</div><div class="li-text"><div class="li-1 ell">${esc(a.single ? "Singles" : a.name)}</div><div class="li-2 ell">Album • ${esc(a.artist)}</div></div></a>`).join("");
     } else if (libFilter === "artists") {
-      const artists = await api.get("/api/artists?sort=plays");
-      html = artists.slice(0, 300).map((a) => `<a class="lib-item round" href="#/artist/${enc(a.name)}"><div class="li-cover">${cover(a.cover, 96, a.name, "user")}</div><div class="li-text"><div class="li-1 ell">${esc(a.name)}</div><div class="li-2">Artiste</div></div></a>`).join("");
+      const artists = await api.get(`/api/artists?sort=${libSort === "az" ? "name" : "plays"}`);
+      html = artists.slice(0, 300).map((a) => `<a class="lib-item round" data-playkey="artist:${esc(a.name)}" href="#/artist/${enc(a.name)}"><div class="li-cover">${cover(a.cover, 96, a.name, "user")}</div><div class="li-text"><div class="li-1 ell">${esc(a.name)}</div><div class="li-2">Artiste</div></div></a>`).join("");
     } else {
       const [pls, inf, smartPls] = await Promise.all([api.get("/api/playlists"), api.get("/api/info"), api.get("/api/smart").catch(() => [])]);
       info = inf;
-      html = `<a class="lib-item" href="#/liked"><div class="li-cover">${likedCover()}</div><div class="li-text"><div class="li-1 ell">Titres likés</div><div class="li-2 ell">Playlist • ${inf.stats.liked} titre${inf.stats.liked > 1 ? "s" : ""}</div></div></a>`
-        + pls.map((p) => `<a class="lib-item" href="#/playlist/${p.id}"><div class="li-cover">${playlistCover(p, 96)}</div><div class="li-text"><div class="li-1 ell">${esc(p.name)}</div><div class="li-2 ell">Playlist • ${p.count} titre${p.count > 1 ? "s" : ""}</div></div></a>`).join("")
-        + smartPls.map((p) => `<a class="lib-item" href="#/smart/${p.id}"><div class="li-cover">${smartCover(p, 96)}</div><div class="li-text"><div class="li-1 ell">${esc(p.name)}</div><div class="li-2 ell">Intelligente • ${p.count} titre${p.count > 1 ? "s" : ""}</div></div></a>`).join("");
+      const az = libSort === "az";
+      const byName = (a, b) => a.name.localeCompare(b.name, "fr");
+      const pls2 = az ? [...pls].sort(byName) : pls;
+      const smart2 = az ? [...smartPls].sort(byName) : smartPls;
+      html = `<a class="lib-item" data-playkey="liked" href="#/liked"><div class="li-cover">${likedCover()}</div><div class="li-text"><div class="li-1 ell">Titres likés</div><div class="li-2 ell">Playlist • ${inf.stats.liked} titre${inf.stats.liked > 1 ? "s" : ""}</div></div></a>`
+        + pls2.map((p) => `<a class="lib-item" data-playkey="playlist:${p.id}" href="#/playlist/${p.id}"><div class="li-cover">${playlistCover(p, 96)}</div><div class="li-text"><div class="li-1 ell">${esc(p.name)}</div><div class="li-2 ell">Playlist • ${p.count} titre${p.count > 1 ? "s" : ""}</div></div></a>`).join("")
+        + smart2.map((p) => `<a class="lib-item" data-playkey="smart:${p.id}" href="#/smart/${p.id}"><div class="li-cover">${smartCover(p, 96)}</div><div class="li-text"><div class="li-1 ell">${esc(p.name)}</div><div class="li-2 ell">Intelligente • ${p.count} titre${p.count > 1 ? "s" : ""}</div></div></a>`).join("");
       if (!pls.length && !smartPls.length) html += `<div class="lib-empty"><b>Crée ta première playlist</b><p>C'est simple, on va t'aider.</p><button class="pill-btn" data-act="new-playlist">Créer une playlist</button></div>`;
     }
     if (token !== sideSeq) return;
     box.innerHTML = html || `<div class="lib-empty"><b>Rien pour l'instant</b><p>Importe de la musique pour commencer.</p><a class="pill-btn" href="#/import">Importer</a></div>`;
     highlightSidebar();
+    applyLibFilter();
+    markPlaying();
+    const sb = $("#lib-sort");
+    if (sb) { sb.classList.toggle("on", libSort === "az"); sb.title = libSort === "az" ? "Trier : A-Z (cliquer pour récents)" : "Trier : récents (cliquer pour A-Z)"; }
   } catch { /* hors ligne */ }
 }
 function highlightSidebar() {
