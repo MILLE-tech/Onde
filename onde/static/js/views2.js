@@ -11,7 +11,7 @@ import { alignSection, bindAlign } from "./align.js";
 import { offline, autoOffline } from "./offline.js";
 import { appShellTip } from "./downloads.js";
 import { wrappedView } from "./wrapped.js";
-import { ACCENTS, ACCENT_HEX, mode, accent, setMode, setAccent } from "./theme.js";
+import { ACCENTS, ACCENT_HEX, mode, accent, setMode, setAccent, npStyle, setNpStyle } from "./theme.js";
 
 // ---------------------------------------------------------------- scrobbling (propre à chaque profil)
 function scrobbleHtml(st) {
@@ -364,6 +364,11 @@ export async function settingsView(el) {
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
         ${ACCENTS.map(([id, label]) => `<button class="acc-sw" data-theme-accent="${id}" title="${label}" style="--sw:${ACCENT_HEX[id]}" aria-label="${label}"></button>`).join("")}
       </div>
+      <div class="sc-text" style="flex-basis:100%;margin-top:14px"><h3>Style d'interface</h3><p>Le look du lecteur plein écran (ce qui s'affiche quand tu tapes sur le titre en cours).</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn sm" data-np-style="spotify">Style Spotify</button>
+        <button class="btn sm" data-np-style="apple">Style Apple Music</button>
+      </div>
     </div>
 
     ${profileSection(info)}
@@ -537,13 +542,16 @@ export async function settingsView(el) {
   const markTheme = () => {
     $$("[data-theme-mode]", el).forEach((b) => b.classList.toggle("on", b.dataset.themeMode === mode()));
     $$("[data-theme-accent]", el).forEach((b) => b.classList.toggle("on", b.dataset.themeAccent === accent()));
+    $$("[data-np-style]", el).forEach((b) => b.classList.toggle("on", b.dataset.npStyle === npStyle()));
   };
   markTheme();
   el.addEventListener("click", (e) => {
     const m = e.target.closest("[data-theme-mode]");
     if (m) { setMode(m.dataset.themeMode); markTheme(); return; }
     const a = e.target.closest("[data-theme-accent]");
-    if (a) { setAccent(a.dataset.themeAccent); markTheme(); }
+    if (a) { setAccent(a.dataset.themeAccent); markTheme(); return; }
+    const st = e.target.closest("[data-np-style]");
+    if (st) { setNpStyle(st.dataset.npStyle); markTheme(); }
   });
   const lyrStatus = () => api.get("/api/lyrics/status").then((s) => {
     const box = $("[data-lyr-status]", el);

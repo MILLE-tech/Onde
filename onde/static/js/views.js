@@ -47,23 +47,100 @@ export async function home(el) {
   const baseColor = quick.find((q) => q.color)?.color || DEFAULT_C;
   page.setColor(baseColor);
   const qt = (q) => `<div class="qt" data-color="${esc(q.color || "")}"><div class="qt-cover">${q.cover}</div><a class="card-link qt-name ell" href="${q.href}">${esc(q.name)}</a><button class="fab" data-play="${esc(q.key)}" aria-label="Lire">${icon("play")}</button></div>`;
+  // carte « Jam du soir » (statut en mémoire 30 s : changer d'onglet ne martèle pas l'API)
+  if (!homeJam.ts || Date.now() - homeJam.ts > 30000) {
+    try { const j = await api.get("/api/jam");
+      homeJam = { ts: Date.now(), state: j.active ? { active: true, participants: j.participants } : { active: false } };
+    } catch { homeJam = { ts: Date.now(), state: { active: false } }; }
+  }
+  const jamHero = (j) => `<a class="jam-hero${j.active ? " on" : ""}" href="#/jam">
+    <span class="jh-ic">${icon("qr")}</span>
+    <span class="jh-tx"><b>Jam du soir</b><span>${j.active ? `${plural(j.participants, "personne", "personnes")} en ligne — ta soirée tourne` : "Tes potes ajoutent des titres depuis leur téléphone, sans compte"}</span></span>
+    <span class="jh-go">${icon("next")}</span></a>`;
+  const topTracks = d.topTracks.length
+    ? `<section class="section"><div class="sec-head"><h2>Tes titres du moment</h2></div>${trackList(d.topTracks.slice(0, 5), { ctx: { key: "top", label: "Tes titres du moment", href: "#/", kind: "tes favoris" }, head: false, added: false })}</section>` : "";
+  const tabs = {
+    tout: () => `${jamHero(homeJam.state)}<div class="quick">${quick.map(qt).join("")}</div>
+      ${shelf("Tes mixes", (d.mixes || []).map(mixCard))}
+      ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)))}
+      ${topTracks}`,
+    musique: () => `${shelf("Ajoutés récemment", d.recentAlbums.map((a) => albumCard(a)), "#/library/albums")}
+      ${shelf("Tes artistes", d.artists.map(artistCard), "#/library/artists")}
+      ${topTracks}
+      ${shelf("À redécouvrir", d.randomAlbums.map((a) => albumCard(a)))}`,
+    jam: () => `${jamHero(homeJam.state)}
+      <section class="section"><div class="sec-head"><h2>Comment ça marche</h2></div>
+        <div class="jam-steps">
+          <div><b>1.</b> Tu lances la soirée : Loom crée un lien avec QR code.</div>
+          <div><b>2.</b> Tes potes le scannent (même Wi-Fi) : ils arrivent sur Loom, sans compte ni appli.</div>
+          <div><b>3.</b> Ils ajoutent des titres à ta file, tu gardes la télécommande.</div>
+        </div></section>
+      ${shelf("À mettre ce soir", d.playlists.map(playlistCard), "#/library/playlists")}`,
+  };
+  const cur = tabs[storage.get("onde.homeTab", "tout")] ? storage.get("onde.homeTab", "tout") : "tout";
   el.innerHTML = `<div class="page">
     <div class="greet-row"><h1 class="greet">${greeting()}</h1><a class="chip" href="#/stats">${icon("chart", "sm")} Tes stats</a></div>
-    <div class="quick">${quick.map(qt).join("")}</div>
-    ${shelf("Tes mixes", (d.mixes || []).map(mixCard))}
-    ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)))}
-    ${d.topTracks.length ? `<section class="section"><div class="sec-head"><h2>Tes titres du moment</h2></div>${trackList(d.topTracks.slice(0, 5), { ctx: { key: "top", label: "Tes titres du moment", href: "#/", kind: "tes favoris" }, head: false, added: false })}</section>` : ""}
-    ${shelf("Ajoutés récemment", d.recentAlbums.map((a) => albumCard(a)), "#/library/albums")}
-    ${shelf("Tes artistes", d.artists.map(artistCard), "#/library/artists")}
-    ${shelf("Tes playlists", d.playlists.map(playlistCard), "#/library/playlists")}
-    ${shelf("À redécouvrir", d.randomAlbums.map((a) => albumCard(a)))}
-  </div>`;
-  if (!isTouch()) {
+    <div class="home-tabs">
+      <button class="on" data-tab="tout">Tout</button>
+      <button data-tab="musique">Musique</button>
+      <button data-tab="jam">Jam</button>
+    </div>
+    <div id="home-body">${tabs[cur]()}</div></div>`;
+  const bindQt = () => {
+    if (isTouch()) return;
     $$(".qt", el).forEach((q) => {
       q.addEventListener("pointerenter", () => q.dataset.color && page.setColor(q.dataset.color));
       q.addEventListener("pointerleave", () => page.setColor(baseColor));
     });
-  }
+  };
+  $$(".home-tabs button", el).forEach((b) => b.addEventListener("click", () => {
+    storage.set("onde.homeTab", b.dataset.tab);
+    $$(".home-tabs button", el).forEach((x) => x.classList.toggle("on", x === b));
+    const body = $("#home-body", el);
+    if (body) body.innerHTML = tabs[b.dataset.tab] ? tabs[b.dataset.tab]() : tabs.tout();
+    flushLists(el);
+    bindQt();
+  }));
+  bindQt();
+}
+
+let homeJam = { ts: 0, state: { active: false } };
+
+// ---------------------------------------------------------------- Jam du soir (page de l'onglet Jam)
+export async function jamView(el) {
+  document.title = "Jam · Loom";
+  page.setColor("#3a2440");
+  const j = await api.get("/api/jam").catch(() => ({ active: false }));
+  let pls = [];
+  try { pls = await api.get("/api/playlists"); } catch { /* tant pis : la page reste utile */ }
+  el.innerHTML = `<div class="page">
+    <h1 class="page-title">Jam du soir</h1>
+    <div class="settings-card jam-hero-lg${j.active ? " on" : ""}">
+      <span class="jh-ic big">${icon("qr")}</span>
+      <div class="sc-text"><h3>${j.active ? "Ta soirée est lancée" : "Ce soir, on écoute ensemble"}</h3>
+        <p class="muted">${j.active ? `${plural(j.participants, "personne", "personnes")} en ligne. Tes potes scannent le code, cherchent dans ta bibliothèque et ajoutent des titres à la file — sans compte ni appli. Un invité peut aussi piloter la lecture depuis son téléphone.`
+          : "Lance une soirée : un QR code s'affiche, tes potes le scannent (même Wi-Fi) et ajoutent des titres à ta file depuis leur téléphone. Sans compte ni appli."}</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn white" data-jam-open>${icon("qr", "sm")} ${j.active ? "Voir le QR code" : "Lancer une soirée"}</button>
+        ${j.active ? `<button class="btn danger" data-jam-stop>${icon("close", "sm")} Arrêter</button>` : ""}
+      </div>
+    </div>
+    <section class="section"><div class="sec-head"><h2>Comment ça marche</h2></div>
+      <div class="jam-steps">
+        <div><b>1.</b> Tu lances la soirée : Loom crée un lien avec QR code.</div>
+        <div><b>2.</b> Tes potes le scannent depuis l'appareil photo (même Wi-Fi) : ils arrivent sur Loom, sans compte ni appli.</div>
+        <div><b>3.</b> Ils cherchent dans ta bibliothèque et ajoutent à la file ; toi tu gardes la télécommande (et un invité peut piloter la lecture).</div>
+      </div></section>
+    ${shelf("À mettre ce soir", pls.map(playlistCard), "#/library/playlists")}
+  </div>`;
+  $("[data-jam-open]", el)?.addEventListener("click", () => openJam());
+  $("[data-jam-stop]", el)?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    await api.del("/api/jam").catch(() => {});
+    homeJam = { ts: 0, state: { active: false } };
+    toast("Soirée terminée : le lien ne marche plus");
+    page.refresh();
+  });
 }
 
 // ---------------------------------------------------------------- recherche

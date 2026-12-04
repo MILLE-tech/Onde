@@ -3,6 +3,7 @@
 // (petit script dans index.html, même logique) pour éviter le flash au chargement.
 const MODE_KEY = "onde.mode";
 const ACCENT_KEY = "onde.accent";
+const NPSTYLE_KEY = "onde.npstyle";
 
 export const ACCENTS = [
   ["corail", "Corail"], ["lagon", "Lagon"], ["lavande", "Lavande"], ["ambre", "Ambre"],
@@ -22,6 +23,7 @@ export function applyTheme() {
   const mode = localStorage.getItem(MODE_KEY) || "auto";
   root.dataset.accent = ACCENT_HEX[accent] ? accent : "corail";
   root.dataset.mode = mode === "auto" ? (media.matches ? "light" : "dark") : mode;
+  root.dataset.npstyle = localStorage.getItem(NPSTYLE_KEY) === "apple" ? "apple" : "spotify";
   let meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", root.dataset.mode === "light" ? "#f7f2e9" : "#08080b");
 }
@@ -41,6 +43,16 @@ export function setMode(value) {
 
 export function setAccent(value) {
   localStorage.setItem(ACCENT_KEY, value);
+  applyTheme();
+}
+
+// Style du lecteur plein écran : Spotify (fond sombre, pochette en carte) ou Apple Music (pochette en fond flou)
+export function npStyle() {
+  return localStorage.getItem(NPSTYLE_KEY) === "apple" ? "apple" : "spotify";
+}
+
+export function setNpStyle(value) {
+  localStorage.setItem(NPSTYLE_KEY, value === "apple" ? "apple" : "spotify");
   applyTheme();
 }
 

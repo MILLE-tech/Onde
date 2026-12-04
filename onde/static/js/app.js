@@ -13,7 +13,7 @@ import { offline, autoOffline } from "./offline.js";
 import { startPrefetch } from "./prefetch.js";
 import { bindDownloads, downloadsView, offlineNotice, hrefOf } from "./downloads.js";
 import { bindSmart, smartView, openSmartEditor, smartCover } from "./smart.js";
-import { bindViews, home, search, library, album, artist, playlist, liked, tracks, genre, importView } from "./views.js";
+import { bindViews, home, search, library, album, artist, playlist, liked, tracks, genre, importView, jamView } from "./views.js";
 import { bindViews2, stats, wrapped, settingsView } from "./views2.js";
 import { asksView } from "./asks.js";
 import { showWhatsNew } from "./whatsnew.js";
@@ -49,6 +49,7 @@ const routes = [
   [/^\/?$/, home, "home"],
   [/^\/search(?:\/(.*))?$/, search, "search"],
   [/^\/library(?:\/(\w+))?$/, library, "library"],
+  [/^\/jam$/, jamView, "jam"],
   [/^\/album\/(\d+)$/, album, "album"],
   [/^\/artist\/(.+)$/, artist, "artist"],
   [/^\/playlist\/(\d+)$/, playlist, "playlist"],
@@ -129,7 +130,7 @@ const router = {
       else el.innerHTML = `<div class="page">${emptyState("close", "Oups…", esc(e.message), `<button class="btn white" onclick="location.reload()">Réessayer</button>`)}</div>`;
     }
     // (barre du haut et contenu changent ENSEMBLE : avant, la barre bougeait pendant le chargement, puis la page sautait)
-    document.body.classList.toggle("deep", !["home", "search", "library", "import", "stats", "downloads", "asks", "dashboard"].includes(name));
+    document.body.classList.toggle("deep", !["home", "search", "library", "jam", "import", "stats", "downloads", "asks", "dashboard"].includes(name));
     view.replaceChildren(el);
     el.classList.add("page-in");
     lastRender.offline = offline.active;
