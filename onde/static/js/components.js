@@ -253,6 +253,7 @@ export function actionBar(key, extra = "") {
   return `<div class="actions">
     <button class="play-btn accent xl" data-play="${esc(key)}" aria-label="Lecture">${icon("play")}</button>
     <button class="icon-btn p-shuffle" data-act="shuffle" aria-label="Lecture aléatoire" title="Lecture aléatoire">${icon("shuffle")}</button>
+    <button class="icon-btn p-smart" aria-label="Smart Shuffle" title="Smart Shuffle : glisse des suggestions dans la file">${icon("sparkles")}</button>
     ${offlineButton(key)}
     ${extra}
   </div>`;

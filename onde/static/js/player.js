@@ -89,6 +89,10 @@ export class Player extends EventTarget {
     this.manualEnd = -1;       // fin des titres ajoutés « à la file »
     this.autoFrom = -1;        // début des titres ajoutés par la lecture automatique
     this.shuffle = false;
+    this.smart = false;        // Smart Shuffle : glisse des suggestions dans la file
+    this._smartPool = [];      // suggestions en attente (id)
+    this._smartCount = 0;
+    this.sugIds = new Set();   // titres insérés par Smart Shuffle (marqués dans la file)
     this.repeat = "off";       // off | all | one
     this.source = null;        // { key, label, href, kind }
     this.volume = 0.8;
@@ -326,6 +330,7 @@ export class Player extends EventTarget {
       this._play();
       return;
     }
+    if (auto) this._maybeInsertSmart();
     let play = true;
     if (this.index + 1 < this.queue.length) this.index++;
     else if (this.repeat === "all") this.index = 0;
@@ -555,6 +560,49 @@ export class Player extends EventTarget {
     this.autoFrom = -1;
     this._queueChanged();
     this.emit("state");
+  }
+
+  /** Smart Shuffle : un titre suggéré (du même style) s'intercale après ~3 titres de la file. */
+  toggleSmart() {
+    this.smart = !this.smart;
+    if (this.smart) {
+      this._smartCount = 0;
+      this._refillSmartPool();
+    } else {
+      // on retire les suggestions pas encore jouées
+      this.queue = this.queue.filter((id, k) => k <= this.index || !this.sugIds.has(id));
+      this.sugIds.clear();
+      this._smartPool = [];
+      this.emit("queue");
+    }
+    this.emit("state");
+  }
+
+  _maybeInsertSmart() {
+    if (!this.smart || offline.active || this.mode !== "local") return;
+    this._smartCount++;
+    if (this._smartCount % 3 === 0 && this._smartPool.length) {
+      const id = this._smartPool.shift();
+      if (id != null && !this.queue.includes(id)) {
+        this.sugIds.add(id);
+        this.queue.splice(this.index + 1, 0, id);
+        ensureTracks([id]).then(() => this.emit("queue")).catch(() => {});
+        this.emit("queue");
+      }
+    }
+    if (this._smartPool.length < 4) this._refillSmartPool();
+  }
+
+  async _refillSmartPool() {
+    const seeds = this.queue.slice(Math.max(0, this.index - 2), this.index + 5).filter((id) => !this.sugIds.has(id));
+    if (!seeds.length) return;
+    try {
+      const exclude = encodeURIComponent(this.queue.join(","));
+      const r = await api.get(`/api/radio?tracks=${seeds.slice(0, 20).join(",")}&exclude=${exclude}&limit=40`);
+      const have = new Set(this.queue);
+      this._smartPool = (r.tracks || []).map((t) => t.id)
+        .filter((id) => !have.has(id) && !this._smartPool.includes(id)).slice(0, 20);
+    } catch { /* pas grave : la file continue sans suggestions */ }
   }
 
   cycleRepeat() {

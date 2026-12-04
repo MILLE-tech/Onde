@@ -410,8 +410,20 @@ function renderLike() {
 }
 function markPlaying() {
   const id = player.currentId;
+  const key = player.source?.key;
   $$(".row.playing").forEach((r) => { if (+r.dataset.tid !== id) r.classList.remove("playing"); });
   if (id != null) $$(`.row[data-tid="${id}"]`).forEach((r) => r.classList.add("playing"));
+  // pastille équaliseur sur les tuiles/pochettes du contexte en cours (comme Spotify)
+  $$(".qt, .card").forEach((c) => {
+    const fab = c.querySelector(".fab[data-play]");
+    const on = !!key && !!fab && fab.dataset.play === key; // (en pause : badge figé, l'anim repart à la reprise)
+    c.classList.toggle("playing", on);
+    const holder = c.querySelector(".cv, .qt-cover");
+    if (!holder) return;
+    const eq = holder.querySelector(".cv-eq");
+    if (on && !eq) holder.insertAdjacentHTML("beforeend", `<span class="cv-eq eq"><i></i><i></i><i></i></span>`);
+    if (!on && eq) eq.remove();
+  });
   $$(".eq").forEach((e) => e.classList.toggle("paused", player.paused));
 }
 function renderState() {
@@ -428,6 +440,7 @@ function renderState() {
     if (b.dataset.icon !== want) { b.innerHTML = icon(want); b.dataset.icon = want; }
   });
   $$(".p-shuffle").forEach((b) => b.classList.toggle("on", player.shuffle));
+  $$(".p-smart").forEach((b) => b.classList.toggle("on", player.smart));
   $$(".p-repeat").forEach((b) => {
     b.classList.toggle("on", player.repeat !== "off");
     b.innerHTML = icon(player.repeat === "one" ? "repeat-one" : "repeat");
@@ -495,6 +508,7 @@ $$(".p-play").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagat
 $$(".p-next").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.next(); }));
 $$(".p-prev").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.prev(); }));
 $$(".p-shuffle").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleShuffle(); }));
+$$(".p-smart").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleSmart(); }));
 $$(".p-repeat").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.cycleRepeat(); }));
 $$(".p-like").forEach((b) => b.addEventListener("click", async (e) => {
   e.stopPropagation();
@@ -620,8 +634,9 @@ function queueRow(id, qi, cur = false) {
   if (!t) {  // (titre pas encore connu, ex. hors connexion : une ligne quand même, sinon les positions du glisser-déposer se décalent)
     return `<div class="row" data-qi="${qi}"><div class="c-title"><div class="tt"><div class="t1 dim">Titre non chargé</div></div></div>${cur ? "<div></div><div></div>" : `<button class="icon-btn c-rm" data-qrm="${qi}" aria-label="Retirer">${icon("close", "sm")}</button><div class="grip">${icon("grip", "sm")}</div>`}</div>`;
   }
+  const sug = !cur && player.sugIds?.has(id);
   return `<div class="row${cur ? " playing" : ""}" data-qi="${qi}">
-    <div class="c-title"><div class="rc">${cover(t.cover, 96, t.album)}</div><div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2">${artistLinks(t)}</div></div></div>
+    <div class="c-title"><div class="rc">${cover(t.cover, 96, t.album)}</div><div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2">${artistLinks(t)}</div>${sug ? `<div class="t2 sug">${icon("sparkles", "sm")} suggestion Smart Shuffle</div>` : ""}</div></div>
     ${cur ? "<div></div><div></div>" : `<button class="icon-btn c-rm" data-qrm="${qi}" aria-label="Retirer">${icon("close", "sm")}</button><div class="grip">${icon("grip", "sm")}</div>`}
   </div>`;
 }
