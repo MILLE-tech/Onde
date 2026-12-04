@@ -998,10 +998,14 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   @keyframes sheet-in2 { from { transform: translateY(30%); opacity: .4; } }
   .menu.sheet .mi { padding: 14px 12px; font-size: 15px; }
 
-  /* iPhone : certains contextes ne rapportent pas la zone sûre du haut — marge minimale sous la
-     caméra / l'île dynamique (59 pt), sans rien changer sur Android ni sur ordinateur. */
+  /* iPhone : certains contextes (PWA surtout) rapportent mal les zones sûres — en haut on garde
+     la marge caméra/île dynamique (59 pt), en bas on plafonne fort : la barre reste collée en
+     bas, la poignée home passe par-dessus, comme Spotify. */
   @supports (-webkit-touch-callout: none) {
-    :root { --safe-t: max(min(env(safe-area-inset-top, 0px), 59px), 59px); }
+    :root {
+      --safe-t: max(min(env(safe-area-inset-top, 0px), 59px), 59px);
+      --safe-b: max(min(env(safe-area-inset-bottom, 0px), 24px), 6px);
+    }
   }
 }
 
