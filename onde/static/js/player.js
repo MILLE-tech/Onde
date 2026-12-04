@@ -187,6 +187,9 @@ export class Player extends EventTarget {
   }
 
   _src(id, retry = false) {
+    if (typeof id === "string" && id.startsWith("net:")) {
+      return `/api/net/audio?q=${encodeURIComponent(id.slice(4))}`;
+    }
     if (!this._badLocal.has(id) && !(retry && !offline.active)) {
       const local = offline.url(id); // téléchargé sur cet appareil : pas de réseau du tout
       if (local) return local;
@@ -196,6 +199,7 @@ export class Player extends EventTarget {
   }
   /** Télécharge le titre `id` en entier, en tâche de fond peu prioritaire (45 Mo au plus). */
   async _memFetch(id) {
+    if (typeof id === "string" && id.startsWith("net:")) return; // lu en direct, pas de copie mémoire
     if (id == null || this._mem.has(id) || this._memBusy.has(id) || offline.active || offline.url(id)) return;
     if (navigator.connection?.saveData) return;
     this._memBusy.add(id);
