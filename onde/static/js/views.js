@@ -230,17 +230,7 @@ export async function search(el, [raw = ""]) {
     b.disabled = true;
     try { await askTrack(b.dataset.askQ); b.innerHTML = `${icon("check")} Demandé`; } catch (err) { toastError(err); b.disabled = false; }
   });
-  out.addEventListener("click", async (e) => {
-    const netEl = e.target.closest(".row.net");
-    if (!netEl) return;
-    const i = netTracks.findIndex((t) => netId(t) === netEl.dataset.net);
-    if (e.target.closest("[data-net-play]") || (!e.target.closest("button") && !e.target.closest("a") && !e.target.closest(".c-like, .c-more"))) {
-      if (i >= 0) playNet(i);
-      return;
-    }
-    if (e.target.closest("[data-net-like]")) { if (i >= 0) netLike(netEl, i); return; }
-    if (e.target.closest("[data-net-more]")) netMenu(e, i);
-  });
+  bindNetRows(out);
   input.addEventListener("input", () => { drawAc(); runSoon(); });
   const runSoon = debounce(() => run(input.value).catch(toastError), 150);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { commit(input.value); hideAc(); input.blur(); } });
@@ -301,10 +291,10 @@ async function renderNet(out, local, q, token, dP = null, wantsP = null, shownQ 
   $(".empty", out)?.remove();  // des titres trouvés sur le net : pas de « aucun résultat »
 }
 
-// Carte d'un artiste trouvé sur le net : le clic relance la recherche sur son nom (pas de page artiste sans téléchargement)
+// Carte d'un artiste trouvé sur le net : le clic ouvre sa page (titres du net si absent de la bibliothèque)
 const netArtistCard = (a) => `<div class="card round">
   <div class="cv">${cover(a.cover, 384, a.name, "user", a.name)}</div>
-  <a class="card-link" href="#/search/${enc(a.name)}"><div class="c1 ell">${esc(a.name)}</div></a>
+  <a class="card-link" href="#/artist/${enc(a.name)}"><div class="c1 ell">${esc(a.name)}</div></a>
   <div class="c2">Artiste · sur le net</div>
 </div>`;
 
@@ -315,7 +305,7 @@ function netRow(t) {
   return `<div class="row net" data-net="${esc(netId(t))}" tabindex="0">
     <div class="c-num"><button class="rowplay" tabindex="-1" data-net-play aria-label="Lire">${icon("play")}</button></div>
     <div class="c-title"><div class="rc">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</div>
-      <div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2"><a href="#/search/${enc(t.artist)}">${esc(t.artist)}</a>${t.album ? ` · ${esc(t.album)}` : ""}</div></div></div>
+      <div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2"><a href="#/artist/${enc(t.artist)}">${esc(t.artist)}</a>${t.album ? ` · ${esc(t.album)}` : ""}</div></div></div>
     <div class="c-album">${esc(t.album || "")}</div>
     <div class="c-like"><button class="icon-btn like${done || want ? " on" : ""}${want ? " want" : ""}" data-net-like
       aria-label="${done ? "Dans tes titres likés" : "Liker : le titre sera téléchargé"}">${icon(done || want ? "heart-fill" : "heart")}</button></div>
@@ -327,6 +317,20 @@ function netRow(t) {
 function playNet(start) {
   page.player.playList(netTracks.map(cacheNetTrack), start,
     { key: `search:${enc(netTracks[0]?.artist || "")}`, label: `Recherche « ${netTracks[0]?.artist || ""} »`, kind: "le net" });
+}
+
+function bindNetRows(out) {
+  out.addEventListener("click", async (e) => {
+    const netEl = e.target.closest(".row.net");
+    if (!netEl) return;
+    const i = netTracks.findIndex((t) => netId(t) === netEl.dataset.net);
+    if (e.target.closest("[data-net-play]") || (!e.target.closest("button") && !e.target.closest("a") && !e.target.closest(".c-like, .c-more"))) {
+      if (i >= 0) playNet(i);
+      return;
+    }
+    if (e.target.closest("[data-net-like]")) { if (i >= 0) netLike(netEl, i); return; }
+    if (e.target.closest("[data-net-more]")) netMenu(e, i);
+  });
 }
 
 async function netLike(rowEl, i) {
@@ -555,7 +559,12 @@ async function shareWithProfiles(p) {
 // ---------------------------------------------------------------- artiste
 export async function artist(el, [raw]) {
   const name = decodeURIComponent(raw);
-  const d = await api.get(`/api/artists/${enc(name)}`);
+  let d = null;
+  try { d = await api.get(`/api/artists/${enc(name)}`); }
+  catch (err) {
+    if (/injoignable/i.test(err.message)) throw err;  // réseau : le routeur gère (réessaie puis affiche l'erreur)
+    return netArtist(el, name);  // pas (encore) dans la bibliothèque : page avec ses titres du net
+  }
   const key = `artist:${d.name}`;
   const ctx = { key, label: d.name, href: `#/artist/${enc(d.name)}`, kind: "l'artiste" };
   document.title = `${d.name} · Loom`;
@@ -628,6 +637,25 @@ export async function artist(el, [raw]) {
       ], { anchor: btn });
     }
   });
+}
+
+// Page d'un artiste absent de la bibliothèque : ses titres du net, jouables en direct et likables.
+async function netArtist(el, name) {
+  const key = `artist:${name}`;
+  document.title = `${name} · Loom`;
+  page.setColor(DEFAULT_C);
+  page.setTopTitle(name, key);
+  el.innerHTML = `
+    ${hero({
+      kind: "Artiste", title: name, round: true,
+      coverHtml: cover(null, 384, name, "user", name),
+      meta: `<span>Artiste · sur le net</span>`,
+    })}
+    <div class="body"><div id="net"><div class="spinner"></div></div></div>`;
+  bindNetRows(el);
+  const metaP = api.get(`/api/meta/search?q=${enc(name)}`).catch(() => null);
+  const wantsP = api.get("/api/net/wants").catch(() => []);
+  await renderNet(el, { tracks: [], albums: [], artists: [], playlists: [] }, name, searchSeq, metaP, wantsP, name);
 }
 
 // ---------------------------------------------------------------- playlist
