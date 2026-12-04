@@ -486,6 +486,7 @@ img { display: block; }
 .hist-row .ic { color: var(--muted); flex: none; }
 .hist-row .hist-q { flex: 1; min-width: 0; color: var(--text); text-decoration: none; }
 .hist-row .hist-q:hover { text-decoration: underline; }
+.failed .j-sub { color: var(--danger); }
 :root[data-npstyle="apple"] .hist-row, :root[data-npstyle="apple"] .ac { border-radius: 20px; }
 .genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
 .genre {

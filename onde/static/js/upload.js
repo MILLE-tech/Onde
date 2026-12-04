@@ -1,6 +1,6 @@
 // Import de musique : glisser-déposer, fichiers, dossiers, liens directs.
 import { api, emit } from "./api.js";
-import { $, esc, icon, fmtSize, cover, AUDIO_EXT } from "./util.js";
+import { $, esc, icon, fmtSize, cover, AUDIO_EXT, storage } from "./util.js";
 import { toast, toastError } from "./ui.js";
 
 const CONCURRENCY = 3;
@@ -274,6 +274,41 @@ export function retryJob(id) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ---------------------------------------------------------------- échecs d'import (gardés de côté)
+// Un titre qui rate reste listé dans « Importer » : on peut le réessayer plus tard ou l'ignorer (✕).
+// Gardé sur l'appareil : la liste survit aux rechargements de la page.
+const FAILED_KEY = "onde.import-failed";
+let failed = storage.get(FAILED_KEY, []);
+const saveFailed = () => storage.set(FAILED_KEY, failed.slice(0, 100));
+
+function noteFailure(job) {
+  if (!job.isUrl && !job.isSearch) return;  // les fichiers uploadés ont leur propre gestion d'erreur
+  const q = String(job.query ?? job.name ?? "").trim();
+  if (!q) return;
+  failed = [{ query: q, name: String(job.name || q), error: String(job.error || "Erreur"), ts: Date.now() },
+            ...failed.filter((f) => f.query !== q)].slice(0, 100);
+  saveFailed();
+}
+
+function clearFailure(q) {
+  const key = String(q ?? "").trim();
+  if (!key || !failed.some((f) => f.query === key)) return;
+  failed = failed.filter((f) => f.query !== key);
+  saveFailed();
+}
+
+/** Réessaye un titre resté en échec (le retire de la liste le temps de l'essai). */
+export function retryFailed(query) {
+  const f = failed.find((x) => x.query === query);
+  if (!f) return;
+  clearFailure(query);
+  const job = { id: ++seq, name: f.name, query: f.query, size: 0, loaded: 0, status: "queued", isUrl: true,
+                isSearch: !/^https?:\/\//i.test(f.query), retries: 0 };
+  jobs.unshift(job);
+  notify();
+  runJob(job);
+}
+
 /** Télécharge un job (utilisé pour la liste comme pour un import isolé), avec relance auto sur coupure réseau. */
 async function runJob(job) {
   job.status = "uploading";
@@ -286,6 +321,7 @@ async function runJob(job) {
     if (r.name) job.name = r.name;
     batch[job.status in batch ? job.status : "error"]++;
     if (job.group) settleGroupJob(job);
+    if (job.status === "added") clearFailure(job.query ?? job.name);  // réussi plus tard : il sort des échecs
   } catch (e) {
     // ne retente automatiquement que sur une vraie coupure réseau (le serveur n'a pas répondu du tout) —
     // pas sur une erreur propre du serveur (ex. « aucun résultat trouvé »), où réessayer ne changerait rien.
@@ -302,6 +338,7 @@ async function runJob(job) {
     job.status = "error";
     job.error = e.message || "Connexion interrompue";
     batch.error++;
+    noteFailure(job);
     if (job.group) settleGroupJob(job);
   }
   notify();
@@ -448,6 +485,7 @@ export function renderImport(el, info) {
       </form>
       <p class="dim" style="font-size:12px;margin:8px 0 0">Loom récupère l'ordre et les titres de la playlist, puis les télécharge un par un comme ci-dessus. Spotify n'a pas d'API publique officielle pour ça : ça marche la plupart du temps, mais peut casser si Spotify change son site — colle plutôt les titres à la main si ça échoue.</p>
     </details>
+    <div id="failed-box"></div>
     <div class="jobs" id="jobs"></div>
     <div class="tips">
       <div class="tip" id="tip-dl">${icon("search")}<b>Télécharger par nom</b><p>Tape le nom d'un titre (ex. « Daft Punk - Get Lucky ») : Loom regarde d'abord ses vraies infos (titre, artiste, durée) puis compare plusieurs résultats YouTube — et SoundCloud en repli — pour choisir le meilleur (audio officiel, bonne durée, sans live ni remix), le télécharge en MP3 et écrit tags + pochette automatiquement.</p></div>
@@ -533,6 +571,24 @@ export function renderImport(el, info) {
     if (b) retryJob(+b.dataset.retry);
   });
   const draw = () => { list.innerHTML = jobs.slice(0, 400).map(jobHtml).join(""); updateCancel(); };
+  const drawFailed = () => {
+    const box = $("#failed-box", el);
+    if (!box) return;
+    box.innerHTML = !failed.length ? "" : `<div class="sec-head hist-head"><h2>Titres en échec</h2><button class="link" id="failed-clear">Tout effacer</button></div>
+      <div class="hist-list">${failed.map((f) => `<div class="hist-row failed">
+        <div style="min-width:0;flex:1"><div class="j-name ell">${esc(f.name || f.query)}</div><div class="j-sub ell">${esc(f.error || "")}</div></div>
+        <button class="btn ghost sm" data-failed-retry="${esc(f.query)}">${icon("refresh", "sm")} Réessayer</button>
+        <button class="icon-btn" data-failed-del="${esc(f.query)}" aria-label="Ignorer ce titre">${icon("close", "sm")}</button>
+      </div>`).join("")}</div>`;
+  };
+  $("#failed-box", el).addEventListener("click", (e) => {
+    const retry = e.target.closest("[data-failed-retry]");
+    if (retry) { retryFailed(retry.dataset.failedRetry); drawFailed(); draw(); return; }
+    const del = e.target.closest("[data-failed-del]");
+    if (del) { clearFailure(del.dataset.failedDel); drawFailed(); return; }
+    if (e.target.closest("#failed-clear")) { failed = []; saveFailed(); drawFailed(); }
+  });
+  drawFailed();
   draw();
-  return onJobs(draw);
+  return onJobs(() => { draw(); drawFailed(); });
 }
