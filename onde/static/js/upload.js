@@ -156,7 +156,7 @@ export function isPlaylistUrl(url) {
     || /^https?:\/\/(www\.|m\.)?soundcloud\.com\/(?!discover|search|charts|upload|you|stream|pages|terms)[\w-]+(\/(sets\/[\w-]+|likes|tracks|albums|reposts|popular-tracks|toptracks))?\/?([?#].*)?$/i.test(url);
 }
 
-export function importBatch(text) {
+export function importBatch(text, opts = {}) {
   let lines = parseBatchLines(text);
   if (!lines.length) { toast("Colle au moins un titre, un par ligne", { error: true }); return 0; }
   const MAX = 200;
@@ -165,6 +165,11 @@ export function importBatch(text) {
   const created = lines.map((q) => ({
     id: ++seq, name: q, query: q, size: 0, loaded: 0, status: "queued", isUrl: true, isSearch: true, isBatch: true, retries: 0,
   }));
+  if (opts.like || opts.playlist) {
+    const gid = ++groupSeq;
+    batchGroups.set(gid, { order: created.map((j) => j.id), ids: new Map(), pending: new Set(created.map((j) => j.id)), opts });
+    created.forEach((j) => { j.group = gid; });
+  }
   jobs.unshift(...created);
   batchQueue.push(...created);
   toast(`${lines.length} titre${lines.length > 1 ? "s" : ""} en file, téléchargement dans l'ordre…${truncated ? ` (limité à ${MAX})` : ""}`,
@@ -174,9 +179,41 @@ export function importBatch(text) {
   return lines.length;
 }
 
+// --- groupes d'import : à la fin d'une liste, rangement automatique (likés, playlist) dans l'ordre du fichier
+const batchGroups = new Map();
+let groupSeq = 0;
+
+function settleGroupJob(job) {
+  const g = batchGroups.get(job.group);
+  if (!g) return;
+  if ((job.status === "added" || job.status === "duplicate") && job.track?.id) g.ids.set(job.id, job.track.id);
+  g.pending.delete(job.id);
+  if (!g.pending.size) { batchGroups.delete(job.group); finalizeGroup(g); }
+}
+
+async function finalizeGroup(g) {
+  const seen = new Set();
+  const ids = g.order.map((jid) => g.ids.get(jid)).filter((t) => t && !seen.has(t) && seen.add(t));
+  const { like, playlist } = g.opts;
+  if (like && ids.length) {
+    await Promise.all(ids.map((tid) => api.put(`/api/liked/${tid}`).catch(() => {})));
+    toast(`${ids.length} titre${ids.length > 1 ? "s" : ""} mis${ids.length > 1 ? "s" : ""} dans les Likés ♡`);
+  }
+  if (playlist) {
+    try {
+      const p = await api.post("/api/playlists", { name: playlist, trackIds: ids });
+      toast(`Playlist « ${p.name} » créée (${ids.length} titre${ids.length > 1 ? "s" : ""}, dans l'ordre du fichier)`, { timeout: 4500 });
+    } catch (err) { toastError(err); }
+  }
+  if ((like || playlist) && ids.length) emit("library");
+}
+
 export function cancelBatch() {
   if (!batchQueue.length) return;
-  for (const j of batchQueue) { j.status = "cancelled"; j.error = "Annulé"; }
+  for (const j of batchQueue) {
+    j.status = "cancelled"; j.error = "Annulé";
+    if (j.group) settleGroupJob(j);
+  }
   batchQueue = [];
   notify();
 }
@@ -212,6 +249,7 @@ async function runJob(job) {
     job.error = r.error;
     if (r.name) job.name = r.name;
     batch[job.status in batch ? job.status : "error"]++;
+    if (job.group) settleGroupJob(job);
   } catch (e) {
     // ne retente automatiquement que sur une vraie coupure réseau (le serveur n'a pas répondu du tout) —
     // pas sur une erreur propre du serveur (ex. « aucun résultat trouvé »), où réessayer ne changerait rien.
@@ -228,6 +266,7 @@ async function runJob(job) {
     job.status = "error";
     job.error = e.message || "Connexion interrompue";
     batch.error++;
+    if (job.group) settleGroupJob(job);
   }
   notify();
 }
@@ -350,6 +389,15 @@ export function renderImport(el, info) {
       <summary>${icon("list")} Importer une liste de musiques (playlist collée, fichier .csv, une par ligne)</summary>
       <form class="url-form" id="batch-form" style="margin-top:12px">
         <textarea class="field" name="list" rows="6" placeholder="1. Manau – La Tribu de Dana&#10;2. Mylène Farmer – Désenchantée&#10;3. IAM – Je danse le Mia&#10;…" required></textarea>
+        <div style="display:flex;gap:10px;width:100%;flex-wrap:wrap;align-items:center">
+          <label class="dim" style="font-size:13px;white-space:nowrap">Ranger où ?</label>
+          <select class="field" id="batch-dest" style="flex:none;width:auto;min-width:0">
+            <option value="biblio">Bibliothèque seulement</option>
+            <option value="like">♡ Tout dans les Likés</option>
+            <option value="playlist">📁 Créer une playlist</option>
+          </select>
+          <input class="field" id="batch-playlist" placeholder="Nom de la playlist (vide = nom du fichier)" hidden style="flex:1;min-width:200px">
+        </div>
         <div style="display:flex;gap:10px;width:100%;flex-wrap:wrap">
           <button class="btn white" type="submit">${icon("download")} Tout télécharger, dans l'ordre</button>
           <button class="btn ghost sm" type="button" id="csv-pick">${icon("note")} Choisir un fichier .csv ou .txt</button>
@@ -388,17 +436,28 @@ export function renderImport(el, info) {
   $("#batch-form", el).addEventListener("submit", (e) => {
     e.preventDefault();
     const list = e.target.list.value;
-    if (importBatch(list)) e.target.reset();
+    if (importBatch(list, batchOpts())) { e.target.reset(); plName.hidden = true; }
   });
   const csvInput = $("#csv-file", el);
+  const destSel = $("#batch-dest", el);
+  const plName = $("#batch-playlist", el);
+  destSel.addEventListener("change", () => { plName.hidden = destSel.value !== "playlist"; });
+  const batchOpts = (fileBase) => {
+    if (destSel.value === "like") return { like: true };
+    if (destSel.value === "playlist") {
+      return { playlist: plName.value.trim() || fileBase || `Import du ${new Date().toLocaleDateString("fr-FR")}` };
+    }
+    return {};
+  };
   $("#csv-pick", el).addEventListener("click", () => csvInput.click());
   csvInput.addEventListener("change", async () => {
     const f = csvInput.files?.[0];
     csvInput.value = "";
     if (!f) return;
+    const base = f.name.replace(/\.(csv|tsv|txt)$/i, "").trim();
     try {
       const queries = csvQueries(await f.text());
-      if (queries.length) importBatch(queries.join("\n"));
+      if (queries.length) importBatch(queries.join("\n"), batchOpts(base));
       else toast("Aucun titre trouvé dans ce fichier", { error: true });
     } catch { toast("Impossible de lire ce fichier", { error: true }); }
   });
