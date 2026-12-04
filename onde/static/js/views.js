@@ -614,13 +614,15 @@ export async function artist(el, [raw]) {
     drawPop();
     flushLists(pop);
   });
-  const discBox = $("#disc", el);
-  if (discBox) el.addEventListener("click", (e) => {
+  el.addEventListener("click", (e) => {
     const chip = e.target.closest("[data-disc]");
     if (!chip) return;
+    const box = $("#disc", el);
+    if (!box) return;
     $$(".disc-tabs .chip", el).forEach((c) => c.classList.toggle("on", c === chip));
-    discBox.innerHTML = disc[chip.dataset.disc].join("");
-    flushLists(discBox);
+    const k = chip.dataset.disc;
+    box.innerHTML = [...disc[k], ...(k === "all" ? (d.netDisc || []) : k === "albums" ? (d.netDiscAlbums || []) : (d.netDiscSingles || []))].join("");
+    flushLists(box);
   });
   const openPhoto = () => coverDialog({ kind: "artist", id: d.name, query: d.name, title: `Photo de ${d.name}` });
   el.addEventListener("click", async (e) => {
@@ -652,6 +654,37 @@ export async function artist(el, [raw]) {
         { icon: "image", label: d.photo ? "Changer la photo" : "Ajouter une photo", onClick: openPhoto },
       ], { anchor: btn });
     }
+  });
+  // le fichier Deezer arrive en fond : fans, albums/EP/singles manquants et artistes liés
+  const ficheP = api.get(`/api/meta/artist?q=${enc(name)}`).catch(() => null);
+  const netMetaP = api.get(`/api/meta/search?q=${enc(name)}`).catch(() => null);
+  Promise.all([ficheP, netMetaP]).then(([fiche, meta]) => {
+    if (!el.isConnected) return;
+    const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (fiche?.fans) {
+      const hm = $(".hero .hero-meta", el);
+      if (hm) hm.insertAdjacentHTML("afterbegin", `<span>${fmtNum(fiche.fans)} fans</span><span class="sep"></span>`);
+    }
+    const localNames = new Set(d.albums.map((a) => fold(a.name)));
+    const fresh = (fiche?.albums || []).filter((a) => a.title && !localNames.has(fold(a.title)));
+    if (fresh.length) {
+      d.netDisc = fresh.map(netAlbumCard);
+      d.netDiscAlbums = fresh.filter((a) => a.kind === "album").map(netAlbumCard);
+      d.netDiscSingles = fresh.filter((a) => a.kind !== "album").map(netAlbumCard);
+      const box = $("#disc", el);
+      if (!box) {
+        $(".body", el).insertAdjacentHTML("afterbegin", `<section class="section">
+          <div class="sec-head"><h2>Discographie</h2><div class="disc-tabs">
+            <button class="chip on" data-disc="all">Sorties populaires</button>
+            <button class="chip" data-disc="albums">Albums</button>
+            <button class="chip" data-disc="singles">Singles et EP</button></div></div>
+          <div class="shelf" id="disc">${d.netDisc.join("")}</div></section>`);
+      } else {
+        box.insertAdjacentHTML("beforeend", d.netDisc.join(""));
+      }
+    }
+    const linked = (meta?.artists || []).filter((a) => a.name && fold(a.name) !== fold(d.name)).slice(0, 8);
+    if (linked.length) el.insertAdjacentHTML("beforeend", shelf("Les fans aiment aussi", linked.map(netArtistCard)));
   });
 }
 

@@ -1,6 +1,6 @@
 // Paroles : affichage synchronisé façon karaoké (LRC), défilement automatique, clic = aller à la ligne.
 import { api } from "./api.js";
-import { $, esc, icon } from "./util.js";
+import { $, enc, esc, icon } from "./util.js";
 import { openModal, toast, toastError } from "./ui.js";
 
 const cache = new Map(); // id du titre -> paroles
