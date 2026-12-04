@@ -237,6 +237,13 @@ CREATE TABLE IF NOT EXISTS net_wants(
     created REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_net_wants_user ON net_wants(user_id, status);
+CREATE TABLE IF NOT EXISTS search_history(
+    id INTEGER PRIMARY KEY,
+    user_id INT NOT NULL,
+    query TEXT NOT NULL,
+    ts REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_search_history_user ON search_history(user_id, ts);
 """
 
 # colonnes ajoutées après la 1re version : (table, colonne, déclaration)

@@ -26,9 +26,10 @@ export async function home(el) {
   const d = await api.get("/api/home");
   const s = d.stats;
   document.title = "Loom";
+  const homeSearch = `<a class="home-search" href="#/search" aria-label="Rechercher">${icon("search")}<span class="ell">Titres, artistes, albums… et sur internet</span></a>`;
   if (!s.tracks) {
     page.setColor(DEFAULT_C);
-    el.innerHTML = `<div class="page">${emptyState("logo", "Bienvenue sur Loom",
+    el.innerHTML = `<div class="page">${homeSearch}${emptyState("logo", "Bienvenue sur Loom",
       "Ta bibliothèque est vide. Importe tes MP3 depuis ce téléphone ou cet ordinateur : glisse-les dans la fenêtre ou choisis des fichiers.",
       `<a class="btn primary" href="#/import">${icon("upload")} Importer de la musique</a>
        <p class="dim" style="margin-top:22px;font-size:13px">Tu peux aussi copier tes dossiers dans <code>${esc(page.info?.musicDir || "~/Musique")}</code> sur le Raspberry Pi.</p>`)}</div>`;
@@ -80,6 +81,7 @@ export async function home(el) {
   const cur = tabs[storage.get("onde.homeTab", "tout")] ? storage.get("onde.homeTab", "tout") : "tout";
   el.innerHTML = `<div class="page">
     <div class="greet-row"><h1 class="greet">${greeting()}</h1><a class="chip" href="#/stats">${icon("chart", "sm")} Tes stats</a></div>
+    ${homeSearch}
     <div class="home-tabs">
       <button class="on" data-tab="tout">Tout</button>
       <button data-tab="musique">Musique</button>
@@ -150,38 +152,79 @@ export async function search(el, [raw = ""]) {
   document.title = "Rechercher · Loom";
   page.setColor("#26232f");
   el.innerHTML = `<div class="page">
-    <div class="search-top"><label class="search-box">${icon("search")}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q0)}" data-autofocus autocomplete="off" enterkeyhint="search" spellcheck="false"></label></div>
+    <div class="search-top"><label class="search-box">${icon("search")}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q0)}" data-autofocus autocomplete="off" enterkeyhint="search" spellcheck="false"></label><div id="ac" class="ac" hidden></div></div>
     <div id="sr"></div></div>`;
   const input = $("#q", el);
   const out = $("#sr", el);
-  let netResults = [];
+  const ac = $("#ac", el);
+  const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let histItems = [];
+  // Une recherche validée (Entrée, blur, suggestion ou navigation) rejoint l'historique du profil.
+  const commit = (v) => {
+    const t = String(v || "").trim();
+    if (t.length < 2) return;
+    histItems = [{ id: 0, query: t }, ...(histItems || []).filter((h) => fold(h.query) !== fold(t))].slice(0, 25);
+    api.post("/api/search/history", { query: t }).catch(() => {});
+  };
+  const hideAc = () => { ac.hidden = true; };
+  const drawAc = () => {
+    const v = fold(input.value.trim());
+    if (v.length < 2) { hideAc(); return; }
+    const hs = (histItems || []).filter((h) => fold(h.query).includes(v) && fold(h.query) !== v).slice(0, 4);
+    const arts = netArtists.filter((a) => fold(a.name).includes(v) && fold(a.name) !== v).slice(0, 4);
+    if (!hs.length && !arts.length) { hideAc(); return; }
+    ac.innerHTML = hs.map((h) => `<button class="ac-row" data-ac="${esc(h.query)}">${icon("clock", "sm")}<span class="ell">${esc(h.query)}</span></button>`).join("")
+      + arts.map((a) => `<button class="ac-row" data-ac="${esc(a.name)}">${icon("user", "sm")}<span class="ell">${esc(a.name)}</span><small>artiste</small></button>`).join("");
+    ac.hidden = false;
+  };
+  const historyHtml = (items) => items.length ? `<div class="sec-head hist-head"><h2>Recherches récentes</h2><button class="link" id="hist-clear">Tout effacer</button></div>
+    <div class="hist-list">${items.map((h) => `<div class="hist-row" data-hist-q="${esc(h.query)}">${icon("clock", "sm")}<a class="hist-q ell" href="#/search/${enc(h.query)}">${esc(h.query)}</a><button class="icon-btn" data-hist-del="${h.id}" aria-label="Retirer de l'historique">${icon("close", "sm")}</button></div>`).join("")}</div>` : "";
   const run = async (text) => {
     const token = ++searchSeq;
     const url = text.trim() ? `#/search/${enc(text)}` : "#/search";
     if (location.hash !== url) history.replaceState(null, "", url);
     if (!text.trim()) {
-      const genres = await api.get("/api/genres");
+      const [genres, h] = await Promise.all([api.get("/api/genres"), api.get("/api/search/history").catch(() => ({ items: [] }))]);
       if (token !== searchSeq) return;
-      out.innerHTML = browseHtml(genres);
+      histItems = h.items || [];
+      out.innerHTML = historyHtml(histItems) + browseHtml(genres);
       return;
     }
-    const [r, net] = await Promise.all([
-      api.get(`/api/search?q=${enc(text)}`),
-      api.get(`/api/search/net?q=${enc(text)}`).catch(() => ({ results: [] })),
-    ]);
+    // La recherche du net part tout de suite : ses résultats s'affichent dès qu'ils arrivent,
+    // sans faire croire entre-temps qu'il n'y a rien.
+    const netP = api.get(`/api/meta/search?q=${enc(text)}`).catch(() => null);
+    const wantsP = api.get("/api/net/wants").catch(() => []);
+    const r = await api.get(`/api/search?q=${enc(text)}`);
     if (token !== searchSeq) return;
-    netResults = (net.results || []).slice(0, 12);
-    out.innerHTML = (netResults.length ? shelf("Sur internet", netResults.map(netCard)) : "") + (r.shortened ? `<p class="suggest">Recherche raccourcie : « <b>${esc(r.shortened)}</b> »</p>` : "") + (r.suggestion ? `<p class="suggest">Résultats pour « <b>${esc(r.suggestion)}</b> » — aucun résultat exact pour « ${esc(text)} ».</p>` : "") + resultsHtml(r, r.suggestion || text)
+    out.innerHTML = (r.shortened ? `<p class="suggest">Recherche raccourcie : « <b>${esc(r.shortened)}</b> »</p>` : "") + (r.suggestion ? `<p class="suggest">Résultats pour « <b>${esc(r.suggestion)}</b> » — aucun résultat exact pour « ${esc(text)} ».</p>` : "") + resultsHtml(r, r.suggestion || text)
       + `<div class="ask-cta listener-only"><div><b>Pas le bon titre ?</b><p class="muted">Demande « ${esc(text.trim())} » à l'admin : il l'ajoute à la bibliothèque (ou la mini IA décide au bout de 5 min).</p></div>
         <button class="btn white" data-ask-q="${esc(text.trim())}">${icon("upload")} Demander ce titre</button></div>`;
+    $("#net", out)?.insertAdjacentHTML("afterbegin", `<p class="net-wait">${icon("clock", "sm")} Recherche sur internet…</p>`);
     flushLists(out);
-    renderNet(out, r, text, token);
+    await renderNet(out, r, text, token, netP, wantsP, r.suggestion || text);
   };
   out.addEventListener("click", async (e) => {
     const nb = e.target.closest("[data-net-play]");
     if (nb) { e.preventDefault(); e.stopPropagation(); netPlay(nb); return; }
     const lb = e.target.closest("[data-net-like]");
     if (lb) { e.preventDefault(); e.stopPropagation(); netLike(lb); return; }
+    const del = e.target.closest("[data-hist-del]");
+    if (del) {
+      e.preventDefault();
+      api.del(`/api/search/history/${del.dataset.histDel}`).catch(() => {});
+      histItems = histItems.filter((h) => String(h.id) !== String(del.dataset.histDel));
+      del.closest(".hist-row")?.remove();
+      if (!$(".hist-row", out)) { $(".hist-head", out)?.remove(); $(".hist-list", out)?.remove(); }
+      return;
+    }
+    if (e.target.closest("#hist-clear")) {
+      e.preventDefault();
+      api.del("/api/search/history").catch(() => {});
+      histItems = [];
+      $(".hist-head", out)?.remove();
+      $(".hist-list", out)?.remove();
+      return;
+    }
     const b = e.target.closest("[data-ask-q]");
     if (!b) return;
     b.disabled = true;
@@ -198,8 +241,20 @@ export async function search(el, [raw = ""]) {
     if (e.target.closest("[data-net-like]")) { if (i >= 0) netLike(netEl, i); return; }
     if (e.target.closest("[data-net-more]")) netMenu(e, i);
   });
-  input.addEventListener("input", debounce(() => run(input.value).catch(toastError), 150));
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+  input.addEventListener("input", () => { drawAc(); runSoon(); });
+  const runSoon = debounce(() => run(input.value).catch(toastError), 150);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { commit(input.value); hideAc(); input.blur(); } });
+  input.addEventListener("blur", () => { commit(input.value); setTimeout(hideAc, 140); });
+  ac.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("[data-ac]");
+    if (!b) return;
+    e.preventDefault();
+    input.value = b.dataset.ac;
+    hideAc();
+    commit(input.value);
+    run(input.value).catch(toastError);
+  });
+  commit(q0);
   await run(q0);
 }
 
@@ -210,9 +265,9 @@ let netTracks = [];
 let netWants = [];
 let netArtists = [];
 
-async function renderNet(out, local, q, token) {
+async function renderNet(out, local, q, token, dP = null, wantsP = null, shownQ = "") {
   let d = null, wants = [];
-  try { [d, wants] = await Promise.all([api.get(`/api/meta/search?q=${enc(q)}`), api.get("/api/net/wants")]); }
+  try { [d, wants] = await Promise.all([dP ?? api.get(`/api/meta/search?q=${enc(q)}`), wantsP ?? api.get("/api/net/wants")]); }
   catch { /* pas de réseau : pas de titres du net, la recherche locale reste là */ }
   if (token !== searchSeq) return;
   netWants = Array.isArray(wants) ? wants : [];
@@ -228,7 +283,13 @@ async function renderNet(out, local, q, token) {
   for (const a of (d?.artists || []))
     if (a.name && !arts.some((b) => fold(b.name) === fold(a.name))) arts.push(a);
   netArtists = arts.slice(0, 8);
-  if (!netTracks.length && !netArtists.length) { sec.remove(); return; }
+  if (!netTracks.length && !netArtists.length) {
+    const none = !local.tracks.length && !local.albums.length && !local.artists.length && !local.playlists.length;
+    sec.outerHTML = none
+      ? emptyState("search", `Aucun résultat pour « ${esc(shownQ || q)} »`, "Vérifie l'orthographe, ou demande ce titre à l'admin juste en dessous.")
+      : "";
+    return;
+  }
   sec.innerHTML = (netArtists.length ? shelf("Artistes", netArtists.map(netArtistCard)) : "")
     + (netTracks.length ? `<div class="tl no-album no-added">${netTracks.map(netRow).join("")}</div>` : "");
   $(".empty", out)?.remove();  // des titres trouvés sur le net : pas de « aucun résultat »
@@ -324,7 +385,7 @@ function resultsHtml(r, q) {
   const nq = fold(q.trim());
   const startsWord = (name) => fold(name).split(/[\s\-_.,()']+/).some((w) => w.startsWith(nq)) || fold(name).startsWith(nq);
   if (!r.tracks.length && !r.albums.length && !r.artists.length && !r.playlists.length) {
-    return `<div id="net"></div>` + emptyState("search", `Aucun résultat dans ta bibliothèque pour « ${q} »`, "Les titres du net s'affichent juste au-dessus s'il y en a.");
+    return `<div id="net"></div>`;  // le « aucun résultat » n'arrive qu'après la réponse du net (renderNet)
   }
   let top = null;
   const artist = r.artists.find((a) => startsWord(a.name)) || null;

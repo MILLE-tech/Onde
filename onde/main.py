@@ -1273,6 +1273,49 @@ def search(q: str = ""):
     return J(res)
 
 
+# ------------------------------------------------------------------ historique de recherche (25 max, par profil)
+HISTORY_CAP = 25
+
+
+@app.get("/api/search/history")
+def search_history_list():
+    rows = db.q("SELECT id, query, ts FROM search_history WHERE user_id = onde_uid() ORDER BY ts DESC, id DESC")
+    return J({"items": [dict(r) for r in rows]})
+
+
+@app.post("/api/search/history")
+def search_history_add(body: dict = Body(default={})):
+    """Une recherche valid\u00e9e est gard\u00e9e en t\u00eate de liste (d\u00e9doublonn\u00e9e, sans la casse) ; au-del\u00e0 de 25, les plus anciennes partent."""
+    q = str(body.get("query") or "").strip()
+    if len(q) < 2:
+        raise HTTPException(400, "Recherche trop courte")
+    if len(q) > 200:
+        q = q[:200]
+    now = time.time()
+    with db.tx() as conn:
+        row = conn.execute("SELECT id FROM search_history WHERE user_id = onde_uid() AND query = ? COLLATE NOCASE", (q,)).fetchone()
+        if row:
+            conn.execute("UPDATE search_history SET ts = ?, query = ? WHERE id = ?", (now, q, row["id"]))
+        else:
+            conn.execute("INSERT INTO search_history(user_id, query, ts) VALUES(onde_uid(), ?, ?)", (q, now))
+        conn.execute("""DELETE FROM search_history WHERE user_id = onde_uid() AND id NOT IN
+                        (SELECT id FROM search_history WHERE user_id = onde_uid() ORDER BY ts DESC, id DESC LIMIT ?)""",
+                     (HISTORY_CAP,))
+    return J({"ok": True})
+
+
+@app.delete("/api/search/history/{hid}")
+def search_history_remove(hid: int):
+    db.x("DELETE FROM search_history WHERE id = ? AND user_id = onde_uid()", hid)
+    return J({"ok": True})
+
+
+@app.delete("/api/search/history")
+def search_history_clear():
+    db.x("DELETE FROM search_history WHERE user_id = onde_uid()")
+    return J({"ok": True})
+
+
 # ------------------------------------------------------------------ rangement (corbeille)
 @app.get("/api/tidy")
 def tidy_status():
