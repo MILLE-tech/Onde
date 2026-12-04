@@ -96,6 +96,21 @@ def test_likes_and_playlists_are_per_profile(app):
     assert admin.get("/api/history").json() == []
 
 
+def test_liked_order_restamps_in_file_order(app):
+    """Import CSV : le 1er id fourni = like le plus récent (tout en haut, comme Spotify)."""
+    c = login(app, "Pote", "pote-pass")
+    admin = login(app, config.ADMIN_NAME, "admin-pass")
+    admin.put("/api/liked/2")
+    for tid in (1, 2, 3):
+        c.put(f"/api/liked/{tid}")
+    assert [t["id"] for t in c.get("/api/liked").json()] == [3, 2, 1]
+    r = c.put("/api/liked/order", json={"ids": [1, 3, 2]})
+    assert r.status_code == 200
+    assert [t["id"] for t in c.get("/api/liked").json()] == [1, 3, 2]
+    # les likes des autres profils ne bougent pas
+    assert [t["id"] for t in admin.get("/api/liked").json()] == [2]
+
+
 def test_invite_flow(app):
     admin = login(app, config.ADMIN_NAME, "admin-pass")
     link = admin.post("/api/invites", json={"role": "member", "days": 1}).json()["path"]

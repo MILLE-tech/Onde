@@ -29,7 +29,7 @@ function summary(st) {
 }
 
 function render(box, st) {
-  const intro = "Quand Onde n'a que des paroles non synchronisées (LRCLIB, tags du fichier, ou collées à la main), il les cale tout seul sur la voix, ligne par ligne, avec stable-whisper — sur le serveur, sans Internet une fois installé. Un fichier .lrc est aussi écrit à côté du morceau.";
+  const intro = "Quand Loom n'a que des paroles non synchronisées (LRCLIB, tags du fichier, ou collées à la main), il les cale tout seul sur la voix, ligne par ligne, avec stable-whisper — sur le serveur, sans Internet une fois installé. Un fichier .lrc est aussi écrit à côté du morceau.";
   if (!st.available) {
     const ins = st.install || {};
     let right = "";

@@ -1,6 +1,6 @@
 // Import de musique : glisser-déposer, fichiers, dossiers, liens directs.
 import { api, emit } from "./api.js";
-import { $, esc, icon, fmtSize, cover, AUDIO_EXT } from "./util.js";
+import { $, esc, icon, fmtSize, cover, AUDIO_EXT, storage } from "./util.js";
 import { toast, toastError } from "./ui.js";
 
 const CONCURRENCY = 3;
@@ -110,6 +110,76 @@ export function parseBatchLines(text) {
     .filter(Boolean);
 }
 
+/** Lecture d'un CSV (guillemets, virgules/points-virgules/tabulations) en lignes de champs. */
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  const pushField = () => { row.push(field.trim()); field = ""; };
+  const pushRow = () => { pushField(); if (row.some((f) => f)) rows.push(row); row = []; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false; }
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === "," || c === ";" || c === "\t") pushField();
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; pushRow(); }
+    else field += c;
+  }
+  if (field || row.length) pushRow();
+  return rows;
+}
+
+/** Titres d'un fichier .csv (export Spotify « Track Name »/« Artist Name(s) », ou liste maison) : requêtes de recherche. */
+export async function csvQueries(text) {
+  const rows = parseCsv(String(text || "").replace(/^\ufeff/, ""));
+  if (!rows.length) return [];
+  const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const REF = /\b(?:spotify:\S+|https?:\/\/\S*open\.spotify\.com\S*)/gi;  // URI Spotify : pas un nom utilisable
+  const REF_HEAD = /uri|url|link|\bid\b/;
+  const NULLISH = /^(?:undefined|null|n\/a|nan|none)$/i;  // Exportify écrit « undefined » pour un titre retiré de Spotify
+  const clean = (s) => { const v = String(s || "").replace(REF, "").replace(/\s+/g, " ").trim(); return NULLISH.test(v) ? "" : v; };
+  const col = (names) => {
+    const heads = rows[0].map(norm);
+    let i = heads.findIndex((h) => !REF_HEAD.test(h) && names.includes(h));
+    if (i >= 0) return i;
+    return heads.findIndex((h) => !REF_HEAD.test(h) && names.some((n) => h.startsWith(n)));
+  };
+  const t = col(["track name", "track", "titre", "title", "song", "morceau"]);
+  const a = col(["artist name", "artist", "artiste"]);
+  if (t >= 0) return rows.slice(1)
+    .map((r) => {
+      const title = clean(r[t]);
+      const artist = clean(a >= 0 ? r[a] : "").replace(/;\s*/g, ", ");  // « Dinos;Hamza » → « Dinos, Hamza »
+      if (!title) return "";  // une ligne sans titre utilisable (juste une URI) : pas cherchable
+      return artist ? `${artist} - ${title}` : title;
+    })
+    .filter(Boolean);
+  // pas de colonne titre : on résout les URI Spotify côté serveur (oEmbed public de Spotify, sans compte)
+  const uriCol = rows[0].findIndex((h) => REF_HEAD.test(norm(h)));
+  const refOf = (r) => (String(r[uriCol >= 0 ? uriCol : 0] || "").match(/(?:spotify:(?:\w+:)?[A-Za-z0-9]{10,})|(?:https?:\/\/\S*open\.spotify\.com\S*)/i) || [])[0];
+  if (uriCol >= 0) {
+    const found = await Promise.all(rows.slice(1).map(async (r) => {
+      const ref = refOf(r);
+      if (!ref) return "";
+      try {
+        const d = await api.get(`/api/net/spotify-title?url=${encodeURIComponent(ref)}`);
+        if (!d?.title) return "";
+        const artist = clean(a >= 0 ? r[a] : "");
+        return artist ? `${artist} - ${d.title}` : d.title;
+      } catch { return ""; }  // Spotify injoignable : ligne ignorée
+    }));
+    if (found.some(Boolean)) return found.filter(Boolean);
+  }
+  // dernier recours : liste simple (sans la 1re ligne si le fichier ressemble à un CSV à en-tête,
+  // et sans les lignes à base d'URI non résolues, pas cherchables)
+  const csvLike = rows.some((r) => r.length > 1);
+  return parseBatchLines(text).slice(csvLike ? 1 : 0)
+    .filter((l) => !/spotify:|open\.spotify\.com/i.test(l))
+    .map((l) => clean(l.replace(/"/g, "")))
+    .filter(Boolean);
+}
+
 const BATCH_CONCURRENCY = 3;   // titres téléchargés en parallèle (l'affichage reste dans l'ordre de la liste)
 const AUTO_RETRIES = 2;        // relances automatiques en cas de coupure réseau (pas sur une vraie erreur "introuvable")
 const RETRY_DELAY_MS = 1800;
@@ -122,15 +192,33 @@ export function isPlaylistUrl(url) {
     || /^https?:\/\/(www\.|m\.)?soundcloud\.com\/(?!discover|search|charts|upload|you|stream|pages|terms)[\w-]+(\/(sets\/[\w-]+|likes|tracks|albums|reposts|popular-tracks|toptracks))?\/?([?#].*)?$/i.test(url);
 }
 
-export function importBatch(text) {
+export function importBatch(text, opts = {}) {
   let lines = parseBatchLines(text);
   if (!lines.length) { toast("Colle au moins un titre, un par ligne", { error: true }); return 0; }
-  const MAX = 200;
+  const MAX = 1000;  // de quoi importer une grosse playlist likée d'un coup
   const truncated = lines.length > MAX;
   if (truncated) lines = lines.slice(0, MAX);
   const created = lines.map((q) => ({
     id: ++seq, name: q, query: q, size: 0, loaded: 0, status: "queued", isUrl: true, isSearch: true, isBatch: true, retries: 0,
   }));
+  if (opts.like || opts.playlist) {
+    const gid = ++groupSeq;
+    const g = { order: created.map((j) => j.id), ids: new Map(), pending: new Set(created.map((j) => j.id)), opts };
+    batchGroups.set(gid, g);
+    created.forEach((j) => { j.group = gid; });
+    if (opts.playlist) {
+      // la playlist est créée tout de suite et se remplit au fil des téléchargements :
+      // même si on ferme la page en plein import, tout ce qui est déjà téléchargé y reste
+      g.ready = (async () => {
+        const pls = await api.get("/api/playlists").catch(() => []);
+        const existing = (Array.isArray(pls) ? pls : []).find((p) => (p.name || "").toLowerCase() === opts.playlist.toLowerCase());
+        if (existing) return existing.id;
+        const p = await api.post("/api/playlists", { name: opts.playlist, trackIds: [] });
+        toast(`« ${p.name} » prête : les titres s'y ajoutent au fil du téléchargement`, { timeout: 4500 });
+        return p.id;
+      })().catch(() => null);
+    }
+  }
   jobs.unshift(...created);
   batchQueue.push(...created);
   toast(`${lines.length} titre${lines.length > 1 ? "s" : ""} en file, téléchargement dans l'ordre…${truncated ? ` (limité à ${MAX})` : ""}`,
@@ -140,9 +228,58 @@ export function importBatch(text) {
   return lines.length;
 }
 
+// --- groupes d'import : à la fin d'une liste, rangement automatique (likés, playlist) dans l'ordre du fichier
+const batchGroups = new Map();
+let groupSeq = 0;
+
+async function settleGroupJob(job) {
+  const g = batchGroups.get(job.group);
+  if (!g) return;
+  if ((job.status === "added" || job.status === "duplicate") && job.track?.id) {
+    g.ids.set(job.id, job.track.id);
+    // rangement immédiat : liké et/ou ajouté à la playlist dès que le titre est téléchargé
+    if (g.opts.like) await api.put(`/api/liked/${job.track.id}`).catch(() => {});
+    if (g.opts.playlist && g.ready) {
+      const pid = await g.ready.catch(() => null);
+      if (pid) await api.post(`/api/playlists/${pid}/tracks`, { trackIds: [job.track.id], skipDuplicates: true }).catch(() => {});
+    }
+  }
+  g.pending.delete(job.id);
+  if (!g.pending.size) { batchGroups.delete(job.group); finalizeGroup(g); }
+}
+
+async function finalizeGroup(g) {
+  const seen = new Set();
+  const ids = g.order.map((jid) => g.ids.get(jid)).filter((t) => t && !seen.has(t) && seen.add(t));
+  const { like, playlist } = g.opts;
+  if (like && ids.length) {
+    // les téléchargements finissent dans le désordre : on redonne les dates de like dans l'ordre du fichier
+    // (1re ligne du CSV = like le plus récent, comme l'affichage de Spotify)
+    await api.put("/api/liked/order", { ids }).catch(() => {});
+    toast(`${ids.length} titre${ids.length > 1 ? "s" : ""} mis${ids.length > 1 ? "s" : ""} dans les Likés ♡`);
+  }
+  if (playlist) {
+    try {
+      const pid = g.ready ? await g.ready.catch(() => null) : null;
+      if (pid) {
+        // les téléchargements finissent dans le désordre : on remet l'ordre du fichier
+        const p = await api.get(`/api/playlists/${pid}`);
+        const byTrack = new Map((p.tracks || []).map((t) => [t.id, t.entry]));
+        const entries = ids.map((tid) => byTrack.get(tid)).filter(Boolean);
+        if (entries.length) await api.put(`/api/playlists/${pid}/order`, { entries });
+      }
+      toast(`« ${playlist} » : ${ids.length} titre${ids.length > 1 ? "s" : ""} rangé${ids.length > 1 ? "s" : ""} dans l'ordre du fichier`, { timeout: 4500 });
+    } catch (err) { toastError(err); }
+  }
+  if ((like || playlist) && ids.length) emit("library");
+}
+
 export function cancelBatch() {
   if (!batchQueue.length) return;
-  for (const j of batchQueue) { j.status = "cancelled"; j.error = "Annulé"; }
+  for (const j of batchQueue) {
+    j.status = "cancelled"; j.error = "Annulé";
+    if (j.group) settleGroupJob(j);
+  }
   batchQueue = [];
   notify();
 }
@@ -167,6 +304,41 @@ export function retryJob(id) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ---------------------------------------------------------------- échecs d'import (gardés de côté)
+// Un titre qui rate reste listé dans « Importer » : on peut le réessayer plus tard ou l'ignorer (✕).
+// Gardé sur l'appareil : la liste survit aux rechargements de la page.
+const FAILED_KEY = "onde.import-failed";
+let failed = storage.get(FAILED_KEY, []);
+const saveFailed = () => storage.set(FAILED_KEY, failed.slice(0, 100));
+
+function noteFailure(job) {
+  if (!job.isUrl && !job.isSearch) return;  // les fichiers uploadés ont leur propre gestion d'erreur
+  const q = String(job.query ?? job.name ?? "").trim();
+  if (!q) return;
+  failed = [{ query: q, name: String(job.name || q), error: String(job.error || "Erreur"), ts: Date.now() },
+            ...failed.filter((f) => f.query !== q)].slice(0, 100);
+  saveFailed();
+}
+
+function clearFailure(q) {
+  const key = String(q ?? "").trim();
+  if (!key || !failed.some((f) => f.query === key)) return;
+  failed = failed.filter((f) => f.query !== key);
+  saveFailed();
+}
+
+/** Réessaye un titre resté en échec (le retire de la liste le temps de l'essai). */
+export function retryFailed(query) {
+  const f = failed.find((x) => x.query === query);
+  if (!f) return;
+  clearFailure(query);
+  const job = { id: ++seq, name: f.name, query: f.query, size: 0, loaded: 0, status: "queued", isUrl: true,
+                isSearch: !/^https?:\/\//i.test(f.query), retries: 0 };
+  jobs.unshift(job);
+  notify();
+  runJob(job);
+}
+
 /** Télécharge un job (utilisé pour la liste comme pour un import isolé), avec relance auto sur coupure réseau. */
 async function runJob(job) {
   job.status = "uploading";
@@ -178,6 +350,8 @@ async function runJob(job) {
     job.error = r.error;
     if (r.name) job.name = r.name;
     batch[job.status in batch ? job.status : "error"]++;
+    if (job.group) settleGroupJob(job);
+    if (job.status === "added") clearFailure(job.query ?? job.name);  // réussi plus tard : il sort des échecs
   } catch (e) {
     // ne retente automatiquement que sur une vraie coupure réseau (le serveur n'a pas répondu du tout) —
     // pas sur une erreur propre du serveur (ex. « aucun résultat trouvé »), où réessayer ne changerait rien.
@@ -194,6 +368,8 @@ async function runJob(job) {
     job.status = "error";
     job.error = e.message || "Connexion interrompue";
     batch.error++;
+    noteFailure(job);
+    if (job.group) settleGroupJob(job);
   }
   notify();
 }
@@ -313,27 +489,39 @@ export function renderImport(el, info) {
       <button class="btn white" type="submit">${icon("download")} Télécharger</button>
     </form>
     <details class="batch-import" id="batch-import">
-      <summary>${icon("list")} Importer une liste de musiques (playlist collée, une par ligne)</summary>
+      <summary>${icon("list")} Importer une liste de musiques (playlist collée, fichier .csv, une par ligne)</summary>
       <form class="url-form" id="batch-form" style="margin-top:12px">
         <textarea class="field" name="list" rows="6" placeholder="1. Manau – La Tribu de Dana&#10;2. Mylène Farmer – Désenchantée&#10;3. IAM – Je danse le Mia&#10;…" required></textarea>
+        <div style="display:flex;gap:10px;width:100%;flex-wrap:wrap;align-items:center">
+          <label class="dim" style="font-size:13px;white-space:nowrap">Ranger où ?</label>
+          <select class="field" id="batch-dest" style="flex:none;width:auto;min-width:0">
+            <option value="biblio">Bibliothèque seulement</option>
+            <option value="like">♡ Tout dans les Likés</option>
+            <option value="playlist">📁 Créer une playlist</option>
+          </select>
+          <input class="field" id="batch-playlist" placeholder="Nom de la playlist (vide = nom du fichier)" hidden style="flex:1;min-width:200px">
+        </div>
         <div style="display:flex;gap:10px;width:100%;flex-wrap:wrap">
           <button class="btn white" type="submit">${icon("download")} Tout télécharger, dans l'ordre</button>
+          <button class="btn ghost sm" type="button" id="csv-pick">${icon("note")} Choisir un fichier .csv ou .txt</button>
+          <input type="file" id="csv-file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
           <button class="btn ghost sm" type="button" id="batch-cancel" hidden>${icon("close")} Annuler le reste</button>
         </div>
       </form>
-      <p class="dim" style="font-size:12px;margin:8px 0 0">Une musique par ligne, numérotée ou non (« Artiste – Titre » ou juste le titre). Onde les télécharge une par une, dans l'ordre de la liste, et les ajoute au fur et à mesure ci-dessous.</p>
+      <p class="dim" style="font-size:12px;margin:8px 0 0">Une musique par ligne, numérotée ou non (« Artiste – Titre » ou juste le titre). Loom les télécharge une par une, dans l'ordre de la liste, et les ajoute au fur et à mesure ci-dessous. Un fichier .csv marche aussi (export de playlist Spotify : colonnes « Track Name » et « Artist Name(s) »).</p>
       <form class="url-form" id="playlist-form" style="margin-top:14px">
         <input class="field" name="purl" type="text" placeholder="…ou colle un lien de playlist YouTube, SoundCloud, Deezer ou Spotify">
         <button class="btn" type="submit" id="playlist-go">${icon("link")} Charger la liste</button>
       </form>
-      <p class="dim" style="font-size:12px;margin:8px 0 0">Onde récupère l'ordre et les titres de la playlist, puis les télécharge un par un comme ci-dessus. Spotify n'a pas d'API publique officielle pour ça : ça marche la plupart du temps, mais peut casser si Spotify change son site — colle plutôt les titres à la main si ça échoue.</p>
+      <p class="dim" style="font-size:12px;margin:8px 0 0">Loom récupère l'ordre et les titres de la playlist, puis les télécharge un par un comme ci-dessus. Spotify n'a pas d'API publique officielle pour ça : ça marche la plupart du temps, mais peut casser si Spotify change son site — colle plutôt les titres à la main si ça échoue.</p>
     </details>
+    <div id="failed-box"></div>
     <div class="jobs" id="jobs"></div>
     <div class="tips">
-      <div class="tip" id="tip-dl">${icon("search")}<b>Télécharger par nom</b><p>Tape le nom d'un titre (ex. « Daft Punk - Get Lucky ») : Onde regarde d'abord ses vraies infos (titre, artiste, durée) puis compare plusieurs résultats YouTube — et SoundCloud en repli — pour choisir le meilleur (audio officiel, bonne durée, sans live ni remix), le télécharge en MP3 et écrit tags + pochette automatiquement.</p></div>
-      <div class="tip">${icon("image")}<b>Pochettes automatiques</b><p>La pochette intégrée au MP3 est utilisée. Sinon, Onde la cherche en ligne${info && !info.autoCovers ? " (désactivé dans la config)" : ""}. Tu peux la changer à tout moment depuis l'album.</p></div>
+      <div class="tip" id="tip-dl">${icon("search")}<b>Télécharger par nom</b><p>Tape le nom d'un titre (ex. « Daft Punk - Get Lucky ») : Loom regarde d'abord ses vraies infos (titre, artiste, durée) puis compare plusieurs résultats YouTube — et SoundCloud en repli — pour choisir le meilleur (audio officiel, bonne durée, sans live ni remix), le télécharge en MP3 et écrit tags + pochette automatiquement.</p></div>
+      <div class="tip">${icon("image")}<b>Pochettes automatiques</b><p>La pochette intégrée au MP3 est utilisée. Sinon, Loom la cherche en ligne${info && !info.autoCovers ? " (désactivé dans la config)" : ""}. Tu peux la changer à tout moment depuis l'album.</p></div>
       <div class="tip">${icon("folder")}<b>Copie directe sur le Pi</b><p>Tu peux aussi copier des dossiers dans <code>${esc(info ? info.musicDir : "~/Musique")}</code> (clé USB, partage réseau…) : ils sont détectés automatiquement.</p></div>
-      <div class="tip">${icon("lock")}<b>Écran verrouillé</b><p>Sur téléphone, la musique continue écran éteint, avec les commandes sur l'écran de verrouillage. Ajoute Onde à l'écran d'accueil pour l'ouvrir comme une app.</p></div>
+      <div class="tip">${icon("lock")}<b>Écran verrouillé</b><p>Sur téléphone, la musique continue écran éteint, avec les commandes sur l'écran de verrouillage. Ajoute Loom à l'écran d'accueil pour l'ouvrir comme une app.</p></div>
     </div>
   </div>`;
   const dz = $("#dz", el);
@@ -352,7 +540,30 @@ export function renderImport(el, info) {
   $("#batch-form", el).addEventListener("submit", (e) => {
     e.preventDefault();
     const list = e.target.list.value;
-    if (importBatch(list)) e.target.reset();
+    if (importBatch(list, batchOpts())) { e.target.reset(); plName.hidden = true; }
+  });
+  const csvInput = $("#csv-file", el);
+  const destSel = $("#batch-dest", el);
+  const plName = $("#batch-playlist", el);
+  destSel.addEventListener("change", () => { plName.hidden = destSel.value !== "playlist"; });
+  const batchOpts = (fileBase) => {
+    if (destSel.value === "like") return { like: true };
+    if (destSel.value === "playlist") {
+      return { playlist: plName.value.trim() || fileBase || `Import du ${new Date().toLocaleDateString("fr-FR")}` };
+    }
+    return {};
+  };
+  $("#csv-pick", el).addEventListener("click", () => csvInput.click());
+  csvInput.addEventListener("change", async () => {
+    const f = csvInput.files?.[0];
+    csvInput.value = "";
+    if (!f) return;
+    const base = f.name.replace(/\.(csv|tsv|txt)$/i, "").trim();
+    try {
+      const queries = await csvQueries(await f.text());
+      if (queries.length) importBatch(queries.join("\n"), batchOpts(base));
+      else toast("Aucun titre trouvé dans ce fichier", { error: true });
+    } catch { toast("Impossible de lire ce fichier", { error: true }); }
   });
   const loadPlaylist = async (purl, form) => {
     const btn = $("#playlist-go", el);
@@ -382,14 +593,32 @@ export function renderImport(el, info) {
   api.get("/api/download-available").then((r) => {
     if (r.available) return;
     const tip = $("#tip-dl", el);
-    if (tip) tip.innerHTML = `${icon("close")}<b>Téléchargement par nom indisponible</b><p>Le serveur n'a pas <code>yt-dlp</code> installé. Dans le dossier d'Onde, sur le Pi : <code>.venv/bin/pip install -U yt-dlp</code> (sous Windows : <code>.venv\\Scripts\\pip install -U yt-dlp</code>), puis redémarre Onde. En attendant, colle un lien direct.</p>`;
+    if (tip) tip.innerHTML = `${icon("close")}<b>Téléchargement par nom indisponible</b><p>Le serveur n'a pas <code>yt-dlp</code> installé. Dans le dossier d'Loom, sur le Pi : <code>.venv/bin/pip install -U yt-dlp</code> (sous Windows : <code>.venv\\Scripts\\pip install -U yt-dlp</code>), puis redémarre Loom. En attendant, colle un lien direct.</p>`;
   }).catch(() => {});
   const list = $("#jobs", el);
   list.addEventListener("click", (e) => {
     const b = e.target.closest("[data-retry]");
     if (b) retryJob(+b.dataset.retry);
   });
-  const draw = () => { list.innerHTML = jobs.slice(0, 200).map(jobHtml).join(""); updateCancel(); };
+  const draw = () => { list.innerHTML = jobs.slice(0, 400).map(jobHtml).join(""); updateCancel(); };
+  const drawFailed = () => {
+    const box = $("#failed-box", el);
+    if (!box) return;
+    box.innerHTML = !failed.length ? "" : `<div class="sec-head hist-head"><h2>Titres en échec</h2><button class="link" id="failed-clear">Tout effacer</button></div>
+      <div class="hist-list">${failed.map((f) => `<div class="hist-row failed">
+        <div style="min-width:0;flex:1"><div class="j-name ell">${esc(f.name || f.query)}</div><div class="j-sub ell">${esc(f.error || "")}</div></div>
+        <button class="btn ghost sm" data-failed-retry="${esc(f.query)}">${icon("refresh", "sm")} Réessayer</button>
+        <button class="icon-btn" data-failed-del="${esc(f.query)}" aria-label="Ignorer ce titre">${icon("close", "sm")}</button>
+      </div>`).join("")}</div>`;
+  };
+  $("#failed-box", el).addEventListener("click", (e) => {
+    const retry = e.target.closest("[data-failed-retry]");
+    if (retry) { retryFailed(retry.dataset.failedRetry); drawFailed(); draw(); return; }
+    const del = e.target.closest("[data-failed-del]");
+    if (del) { clearFailure(del.dataset.failedDel); drawFailed(); return; }
+    if (e.target.closest("#failed-clear")) { failed = []; saveFailed(); drawFailed(); }
+  });
+  drawFailed();
   draw();
-  return onJobs(draw);
+  return onJobs(() => { draw(); drawFailed(); });
 }

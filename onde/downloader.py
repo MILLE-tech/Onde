@@ -16,6 +16,7 @@ import html as htmllib
 import json
 import logging
 import re
+import time
 import urllib.parse
 import unicodedata
 import uuid
@@ -69,9 +70,8 @@ def _base_opts(**extra) -> dict:
         "ignoreerrors": "only_download",
         "socket_timeout": 20,
         "retries": 3,
-        # client "android" : contourne souvent la vérification anti-robot de YouTube
-        # (page web bloquée sans connexion) sans avoir besoin de cookies de connexion.
-        "extractor_args": {"youtube": {"player_client": ["android", "web"]}},
+        # clients par défaut de yt-dlp : l'équipe les maintient à jour au fil des blocages
+        # YouTube (le forçage « android » ne passe plus depuis l'obligation de PO Token).
         **extra,
     }
     if config.FFMPEG:
@@ -136,7 +136,10 @@ def _similarity(a: str, b: str) -> float:
 
 
 def _friendly_error(exc: Exception) -> str:
-    msg = str(exc)
+    return _friendly_msg(str(exc))
+
+
+def _friendly_msg(msg: str) -> str:
     low = msg.lower()
     if "sign in" in low or "bot" in low or "confirm you" in low:
         return ("YouTube demande une vérification anti-robot sur ce serveur (fréquent avec les adresses IP de "
@@ -219,13 +222,32 @@ def _pick_best(probe: str, title: str, artist: str, ref_duration: float | None) 
     return None
 
 
+class _ErrLog:
+    """Récupère les erreurs que yt-dlp ignore silencieusement (ignoreerrors="only_download") :
+    sans ça, un refus de YouTube (anti-robot, vidéo indisponible…) ne laisse aucun fichier
+    et aucun message exploitable."""
+    def __init__(self):
+        self.msgs: list[str] = []
+
+    def debug(self, msg): pass
+    def info(self, msg): pass
+    def warning(self, msg): pass
+
+    def error(self, msg):
+        m = str(msg).strip()
+        if m and m not in self.msgs and len(self.msgs) < 5:
+            self.msgs.append(m)
+
+
 def _download(url_or_search: str, tmp_base: Path) -> Path:
     import yt_dlp
+    errs = _ErrLog()
     opts = _base_opts(
         outtmpl=str(tmp_base) + ".%(ext)s",
         postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}],
         postprocessor_args={"ffmpeg": ["-metadata", "comment="]},
         noplaylist=True,
+        logger=errs,
     )
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url_or_search, download=True)
@@ -236,7 +258,10 @@ def _download(url_or_search: str, tmp_base: Path) -> Path:
     if not mp3.exists():
         found = sorted(tmp_base.parent.glob(tmp_base.name + ".*"))
         if not found:
-            raise RuntimeError("Le téléchargement a échoué (aucun fichier produit)")
+            why = _friendly_msg(errs.msgs[0]) if errs.msgs else ""
+            if why:
+                log.info("téléchargement sans fichier pour %r : %s", url_or_search, errs.msgs[0])
+            raise RuntimeError("Le téléchargement a échoué (aucun fichier produit)" + (f" : {why}" if why else ""))
         mp3 = found[0]
     return mp3, (info or {})
 
@@ -326,35 +351,6 @@ def _lookup_meta(query: str, parts: list[str] | None = None) -> dict | None:
     return None
 
 
-def resolve_stream(query: str, ref_title: str = "", ref_artist: str = "", ref_duration: float | None = None) -> dict:
-"""Trouve le meilleur résultat pour `query` (même logique qu'un import) et renvoie une URL
-    de flux audio à lire en direct — rien n'est téléchargé ni rangé dans la bibliothèque."""
-    _need_ytdlp()
-    parsed = clean.parse(query)
-    probe = " ".join(parsed.parts) or (query or "").strip()
-    entry = None
-    try:
-        picked = _pick_best(probe, ref_title or "", ref_artist or "", ref_duration)
-        if picked:
-            entry = picked[0]
-    except Exception as exc:
-        log.info("comparaison des résultats impossible, repli simple : %s", exc)
-    webpage = None
-    if entry:
-        webpage = entry.get("webpage_url") or entry.get("url")
-    if not webpage:
-        webpage = f"ytsearch1:{probe}"
-    opts = _base_opts()
-    import yt_dlp
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(webpage, download=False)
-    if isinstance(info, dict) and "entries" in info:
-        info = (info.get("entries") or [None])[0]
-    if not info or not info.get("url"):
-        raise RuntimeError("aucun flux audio trouvé pour ce titre")
-    return {"url": info["url"], "title": info.get("title") or ref_title,
-            "duration": info.get("duration") or ref_duration}
-
 def search_download(query: str) -> dict:
     """Cherche `query` en ligne (métadonnées + audio) et importe le meilleur résultat trouvé."""
     query = (query or "").strip()
@@ -378,6 +374,14 @@ def search_download(query: str) -> dict:
         ref_artist, ref_title = a.strip(), t.strip()
     probe = f"{ref_artist} {ref_title}".strip() or short
 
+    # déjà en bibliothèque ? (mêmes artiste + titre) : on répond sans rien télécharger,
+    # une autre source audio donne une empreinte différente mais c'est le même morceau.
+    if ref_title and ref_artist:
+        from .api_models import track_by_id  # import local (évite un cycle)
+        dup_id = library.find_same_track(ref_artist, ref_title)
+        if dup_id:
+            return {"status": "duplicate", "name": query, "track": track_by_id(dup_id)}
+
     config.INCOMING_DIR.mkdir(parents=True, exist_ok=True)
     tmp_base = config.INCOMING_DIR / uuid.uuid4().hex
 
@@ -388,18 +392,30 @@ def search_download(query: str) -> dict:
     except Exception as exc:
         log.info("comparaison des résultats échouée, repli sur une recherche simple : %s", exc)
 
-    try:
-        if picked:
-            entry_hint, source = picked
-            url = entry_hint.get("url") or entry_hint.get("webpage_url")
-            mp3, entry = _download(url or f"ytsearch1:{probe}", tmp_base)
-        else:
-            # aucun résultat assez proche : on prend quand même le 1er résultat YouTube
-            mp3, entry = _download(f"ytsearch1:{probe}", tmp_base)
-    except Exception as exc:
-        for p in tmp_base.parent.glob(tmp_base.name + "*"):
-            p.unlink(missing_ok=True)
-        raise RuntimeError(_friendly_error(exc)) from exc
+    # essais successifs : le meilleur candidat, puis une recherche YouTube fraîche — le morceau
+    # SoundCloud retourné peut être DRM-protégé (contenu label), la vidéo YouTube renvoyer un
+    # 403 passager… un seul essai ne suffit pas.
+    attempts = []
+    if picked:
+        entry_hint, source = picked
+        url = entry_hint.get("url") or entry_hint.get("webpage_url")
+        attempts.append(url or f"ytsearch1:{probe}")
+    attempts.append(f"ytsearch1:{probe}")
+
+    mp3 = entry = last = None
+    for i, url in enumerate(attempts):
+        try:
+            mp3, entry = _download(url, tmp_base)
+            break
+        except Exception as exc:
+            for p in tmp_base.parent.glob(tmp_base.name + "*"):
+                p.unlink(missing_ok=True)
+            last = exc
+            if i < len(attempts) - 1:
+                time.sleep(1.5)  # un 403 YouTube est souvent passager : on souffle avant de réessayer
+                log.info("essai %r échoué (%s) : nouvel essai via %r", url, exc, attempts[i + 1])
+    else:
+        raise RuntimeError(_friendly_error(last)) from last
 
     return _finish(mp3, entry, meta, short)
 

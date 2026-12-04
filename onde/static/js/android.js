@@ -1,4 +1,4 @@
-// Application Android (Onde.apk) : la page transmet l'état de lecture à l'appli (notification, écran verrouillé,
+// Application Android (Loom.apk) : la page transmet l'état de lecture à l'appli (notification, écran verrouillé,
 // casque, voiture) et reçoit ses commandes. Sans l'appli (window.OndeApp absent), ce module ne fait rien.
 import { api } from "./api.js";
 import { artworkUrl, esc } from "./util.js";
@@ -66,8 +66,8 @@ export function bindAndroid(player) {
 
 const NOTIF = [
   ["notif", "Notifications", "Paroles synchronisées, musique ajoutée, téléchargements terminés."],
-  ["always", "Notifications même appli fermée", "Garde une petite icône discrète dans la barre d'état pour rester à l'écoute du serveur. Désactive l'optimisation de batterie pour Onde dans les réglages Android."],
-  ["down", "Prévenir si Onde est injoignable", "Une notification si le serveur ne répond plus (et quand il revient)."],
+  ["always", "Notifications même appli fermée", "Garde une petite icône discrète dans la barre d'état pour rester à l'écoute du serveur. Désactive l'optimisation de batterie pour Loom dans les réglages Android."],
+  ["down", "Prévenir si Loom est injoignable", "Une notification si le serveur ne répond plus (et quand il revient)."],
 ];
 const sw = (key, on) =>
   `<label class="switch"><input type="checkbox" data-app-pref="${key}"${on ? " checked" : ""}><span class="sw-track"><span class="sw-thumb"></span></span></label>`;
@@ -84,12 +84,12 @@ export function androidSection() {
   try { prefs = JSON.parse(app.prefs()); } catch { /* appli plus ancienne */ }
   let html = `<h2 class="set-title">Application Android</h2>
     <div class="settings-card">
-      <div class="sc-text"><h3>Serveur Onde</h3><p>Connecté à <b>${esc(server)}</b>.${remote ? ` Adresse à distance : <b>${esc(remote)}</b>.` : ""} En voiture, passe sur le Wi-Fi « Onde-Music » du Pi, puis choisis « Changer de serveur » : l'appli le retrouve toute seule.</p></div>
+      <div class="sc-text"><h3>Serveur Loom</h3><p>Connecté à <b>${esc(server)}</b>.${remote ? ` Adresse à distance : <b>${esc(remote)}</b>.` : ""} En voiture, passe sur le Wi-Fi « Onde-Music » du Pi, puis choisis « Changer de serveur » : l'appli le retrouve toute seule.</p></div>
       <button class="btn sm" id="app-change">Changer de serveur</button>
     </div>`;
   if (prefs) {
     html += NOTIF.map(([k, t, d]) => `<div class="settings-card">
-      <div class="sc-text"><h3>${t}</h3><p>${d}${k === "notif" && prefs.canNotify === false ? `<br><b>Les notifications sont bloquées pour Onde dans Android</b> : autorise-les dans les réglages du téléphone.` : ""}</p></div>
+      <div class="sc-text"><h3>${t}</h3><p>${d}${k === "notif" && prefs.canNotify === false ? `<br><b>Les notifications sont bloquées pour Loom dans Android</b> : autorise-les dans les réglages du téléphone.` : ""}</p></div>
       ${sw(k, prefs[k])}
     </div>`).join("");
   }
@@ -105,7 +105,7 @@ export function bindAndroidSettings(el) {
     try {
       app.setPref(input.dataset.appPref, input.checked);
       toast(`${NOTIF.find((n) => n[0] === input.dataset.appPref)[1]} : ${input.checked ? "activé" : "désactivé"}`);
-    } catch { input.checked = !input.checked; toast("Mets à jour l'appli Onde pour changer ce réglage"); }
+    } catch { input.checked = !input.checked; toast("Mets à jour l'appli Loom pour changer ce réglage"); }
   });
 }
 
@@ -125,7 +125,7 @@ export function bindRemote(el) {
     } else {
       const pub = r.mode === "public";
       body = `<p>${pub ? "Accès <b>public</b> (tout Internet, protégé par le mot de passe)" : "Accès <b>privé</b> (seulement tes appareils où l'appli Tailscale est connectée)"} — en 4G/5G ou sur n'importe quel Wi-Fi :</p><div class="urls"><code>${esc(r.url)}</code></div>${r.warning ? `<p class="dim" style="margin-top:8px">${esc(r.warning)}</p>` : ""}
-        <p class="dim" style="font-size:12px;margin-top:8px"><b>iPhone / iPad :</b> scanne le code avec l'appareil photo, ouvre dans Safari, puis <i>Partager → Sur l'écran d'accueil</i>.${pub ? "" : " Installe d'abord l'appli Tailscale (gratuite) et connecte-la au même compte."}<br><b>Android :</b> l'appli Onde retient cette adresse toute seule et bascule maison ⇄ distance sans rien faire.</p>`;
+        <p class="dim" style="font-size:12px;margin-top:8px"><b>iPhone / iPad :</b> scanne le code avec l'appareil photo, ouvre dans Safari, puis <i>Partager → Sur l'écran d'accueil</i>.${pub ? "" : " Installe d'abord l'appli Tailscale (gratuite) et connecte-la au même compte."}<br><b>Android :</b> l'appli Loom retient cette adresse toute seule et bascule maison ⇄ distance sans rien faire.</p>`;
       qr = `<img class="qr" src="/api/qr.svg?text=${encodeURIComponent(r.url)}" alt="QR code vers ${esc(r.url)}" width="128" height="128">`;
     }
     box.innerHTML = `<div class="settings-card remote-card"><div class="sc-text"><h3>Écouter hors de chez toi</h3>${body}</div>${qr}</div>`;

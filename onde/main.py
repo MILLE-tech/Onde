@@ -29,7 +29,7 @@ from starlette.staticfiles import StaticFiles
 
 from . import api_models as M
 from . import asks, autoupdate, dashboard, quota, scrobble, share, terms
-from . import align, backup, clean, jam, updater, first_run, follow, users, config, covers, db, devlog, discover, library, lyrics, net, netinfo, notify, remote, restart, settings, stats, tls, transcode, tidy
+from . import align, backup, clean, jam, updater, first_run, follow, users, config, covers, db, devlog, discover, library, lyrics, net, net_stream, net_wants, netinfo, notify, remote, restart, settings, stats, tls, transcode, tidy
 from . import gateway
 from .pi_player import player
 from .routes_import import router as import_router
@@ -37,6 +37,7 @@ from .routes_maintenance import router as maintenance_router
 from .routes_pi import router as pi_router
 from .routes_playlists import _add_to_playlist
 from .routes_playlists import router as playlists_router
+from .routes_subsonic import router as subsonic_router
 from .routes_sync import router as sync_router
 from .web import (STREAMS_CLOSING, J, _404, _cover_from_request, _disposition, _flag, _int, _ints, _num, _playlist,
                   _check_public_url, _read_limited, _reindex, _stats, _text, _track_row, shared)
@@ -86,7 +87,7 @@ async def lifespan(app: FastAPI):
     db.optimize()
 
 
-app = FastAPI(title="Onde", version=config.VERSION, lifespan=lifespan,
+app = FastAPI(title="Loom", version=config.VERSION, lifespan=lifespan,
               docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 
 
@@ -132,9 +133,9 @@ def _same(a: str, b: str) -> bool:
 # jamais compressés : flux audio, fichiers déjà compressés (zip, APK, images), flux en direct
 NO_GZIP = re.compile(r"^/api/(tracks/\d+/(stream|download)|albums/\d+/download|playlists/\d+/download"
                      r"|cover/|pi/events|sync/events|notifications|upload|share/[^/]+/stream/|library/export$"
-                     r"|app/apk)|^/static/icons/")
+                     r"|app/apk|net/stream)|^/static/icons/|^/rest/")
 PUBLIC = ("/login", "/logout", "/invite/", "/forgot", "/reset/", "/jam/", "/api/jam/", "/share/", "/api/share/", "/conditions", "/api/terms", "/api/app/", "/api/auth/", "/static/icons/", "/manifest.webmanifest", "/favicon",
-          "/onde.crt", "/onde-cert.pem", "/sw.js")
+          "/onde.crt", "/onde-cert.pem", "/sw.js", "/rest/")  # /rest/ : API Subsonic, sa propre authentification
 
 
 class Guard:
@@ -215,7 +216,7 @@ def index():
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest():
     data = {
-        "name": "Onde", "short_name": "Onde", "start_url": "/", "display": "standalone",
+        "name": "Loom", "short_name": "Loom", "start_url": "/", "display": "standalone",
         "background_color": "#08080b", "theme_color": "#08080b", "lang": "fr",
         "description": "Ta musique, chez toi.",
         "icons": [
@@ -250,7 +251,7 @@ def service_worker():
 
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
-    return FileResponse(config.STATIC_DIR / "icons" / "icon-192.png", media_type="image/png")
+    return FileResponse(config.STATIC_DIR / "icons" / "favicon-64.png", media_type="image/png")
 
 
 AUTH_CSS = """:root{color-scheme:dark}*{box-sizing:border-box}
@@ -269,7 +270,7 @@ label.chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-heigh
 def _auth_page(title: str, intro: str, fields: str, button: str, action: str, msg: str = "", foot: str = "",
                status: int = 200) -> HTMLResponse:
     html = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Onde — {htmllib.escape(title)}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Loom — {htmllib.escape(title)}</title>
 <link rel="icon" href="/static/icons/icon-192.png"><meta name="theme-color" content="#08080b"><style>{AUTH_CSS}</style></head>
 <body><form method="post" action="{htmllib.escape(action)}"><img src="/static/icons/icon-192.png" alt="">
 <h1>{htmllib.escape(title)}</h1><p>{intro}</p>{msg}{fields}<button type="submit">{htmllib.escape(button)}</button>{foot}</form></body></html>"""
@@ -291,7 +292,7 @@ _F_MAIL = '<label>Mail (facultatif, pour retrouver ton mot de passe)<input type=
 
 def _login_page(msg: str = "", status: int = 200) -> HTMLResponse:
     foot = '<a href="/forgot">Mot de passe oublié ?</a>'
-    return _auth_page("Onde", "Connecte-toi avec ton pseudo et ton mot de passe.", _F_NAME + _F_PWD,
+    return _auth_page("Loom", "Connecte-toi avec ton pseudo et ton mot de passe.", _F_NAME + _F_PWD,
                       "Se connecter", "/login", msg, foot, status)
 
 
@@ -554,9 +555,9 @@ def _invite_page(token: str, msg: str = "", status: int = 200, base: str = "") -
     app_link = ""
     if base:  # l'appli Android s'ouvre directement sur « créer mon compte » (lien onde://)
         q = urllib.parse.urlencode({"server": base, "token": token})
-        app_link = (f'<a href="onde://join?{htmllib.escape(q)}">📱 J\'ai l\'appli Onde (Android) : '
+        app_link = (f'<a href="onde://join?{htmllib.escape(q)}">📱 J\'ai l\'appli Loom (Android) : '
                     f'créer mon compte dans l\'appli</a>')
-    return _auth_page("Bienvenue sur Onde", f"Crée ton profil ({htmllib.escape(users.ROLES[info['role']].lower())}).",
+    return _auth_page("Bienvenue sur Loom", f"Crée ton profil ({htmllib.escape(users.ROLES[info['role']].lower())}).",
                       _F_NAME + _F_NEWPWD + _F_MAIL + _F_TERMS, "Créer mon profil", f"/invite/{urllib.parse.quote(token)}", msg,
                       foot=app_link, status=status)
 
@@ -845,6 +846,7 @@ def home():
         "recentAlbums": M.albums(order="added DESC", limit=14),
         "recentlyPlayed": M.albums(having="played IS NOT NULL", order="played DESC", limit=14),
         "topTracks": M.tracks("us.plays > 0", order="us.plays DESC, us.last_played DESC", limit=10),
+        "lastTrack": (M.tracks("us.last_played IS NOT NULL", order="us.last_played DESC", limit=1) or [None])[0],
         "randomAlbums": M.albums("a.name <> ?", config.SINGLES, order="RANDOM()", limit=14),
         "artists": M.artists(order="plays", limit=14),
         "playlists": M.playlist_summary(),
@@ -1272,19 +1274,47 @@ def search(q: str = ""):
     return J(res)
 
 
-# ------------------------------------------------------------------ recherche internet
-@app.get("/api/search/net")
-async def search_net(q: str = ""):
-    """Recherche sur internet (iTunes + Deezer) : les titres qui ne sont pas encore dans la bibliothèque."""
-    q = (q or "").strip()
+# ------------------------------------------------------------------ historique de recherche (25 max, par profil)
+HISTORY_CAP = 25
+
+
+@app.get("/api/search/history")
+def search_history_list():
+    rows = db.q("SELECT id, query, ts FROM search_history WHERE user_id = onde_uid() ORDER BY ts DESC, id DESC")
+    return J({"items": [dict(r) for r in rows]})
+
+
+@app.post("/api/search/history")
+def search_history_add(body: dict = Body(default={})):
+    """Une recherche valid\u00e9e est gard\u00e9e en t\u00eate de liste (d\u00e9doublonn\u00e9e, sans la casse) ; au-del\u00e0 de 25, les plus anciennes partent."""
+    q = str(body.get("query") or "").strip()
     if len(q) < 2:
-        return J({"results": []})
-    try:
-        res = await run_in_threadpool(covers.search_meta, q, 12)
-    except Exception:
-        log.info("recherche internet indisponible pour %r", q)
-        return J({"results": []})
-    return J({"results": res.get("results") or []})
+        raise HTTPException(400, "Recherche trop courte")
+    if len(q) > 200:
+        q = q[:200]
+    now = time.time()
+    with db.tx() as conn:
+        row = conn.execute("SELECT id FROM search_history WHERE user_id = onde_uid() AND query = ? COLLATE NOCASE", (q,)).fetchone()
+        if row:
+            conn.execute("UPDATE search_history SET ts = ?, query = ? WHERE id = ?", (now, q, row["id"]))
+        else:
+            conn.execute("INSERT INTO search_history(user_id, query, ts) VALUES(onde_uid(), ?, ?)", (q, now))
+        conn.execute("""DELETE FROM search_history WHERE user_id = onde_uid() AND id NOT IN
+                        (SELECT id FROM search_history WHERE user_id = onde_uid() ORDER BY ts DESC, id DESC LIMIT ?)""",
+                     (HISTORY_CAP,))
+    return J({"ok": True})
+
+
+@app.delete("/api/search/history/{hid}")
+def search_history_remove(hid: int):
+    db.x("DELETE FROM search_history WHERE id = ? AND user_id = onde_uid()", hid)
+    return J({"ok": True})
+
+
+@app.delete("/api/search/history")
+def search_history_clear():
+    db.x("DELETE FROM search_history WHERE user_id = onde_uid()")
+    return J({"ok": True})
 
 
 # ------------------------------------------------------------------ rangement (corbeille)
@@ -1328,6 +1358,19 @@ def liked():
     return J([M.track(r) for r in rows])
 
 
+# (déclarée avant /api/liked/{tid} : sinon « order » serait pris pour un id)
+@app.put("/api/liked/order")
+def liked_order(body: dict = Body(...)):
+    """Redonne des dates de like décroissantes dans l'ordre fourni (le 1er id = le plus récent).
+    Sert aux imports CSV : les téléchargements finissent dans le désordre, on remet l'ordre du fichier."""
+    ids = _ints(body.get("ids"), 2000, "liste de titres attendue")
+    uid = users.uid()
+    base = time.time()
+    for i, tid in enumerate(ids):
+        db.x("UPDATE likes SET liked_at=? WHERE user_id=? AND track_id=?", base - i, uid, tid)
+    return {"ok": True}
+
+
 @app.put("/api/liked/{tid}")
 def like(tid: int):
     _track_row(tid)
@@ -1339,6 +1382,107 @@ def like(tid: int):
 def unlike(tid: int):
     db.x("DELETE FROM likes WHERE track_id=? AND user_id=onde_uid()", tid)
     return {"liked": False}
+
+
+# ------------------------------------------------------------------ titres du net (recherche)
+@app.post("/api/net/want")
+def net_want(body: dict = Body(...)):
+    """Like ou ajout en playlist sur un titre pas encore téléchargé : la demande part en
+    arrière-plan (recherche + téléchargement), puis l'action est appliquée comme si le titre
+    avait toujours été là."""
+    action = body.get("action")
+    if action not in net_wants.ACTIONS:
+        raise HTTPException(400, "Action inconnue")
+    title = _text(body.get("title"), 200, "titre attendu")
+    artist = _text(body.get("artist"), 200)
+    if not title:
+        raise HTTPException(400, "titre attendu")
+    pid = None
+    if action == "playlist":
+        pid = body.get("playlistId")
+        if not isinstance(pid, int):
+            raise HTTPException(400, "playlist attendue")
+        _playlist(pid)
+    try:
+        quota.check()
+    except quota.QuotaFull as exc:
+        raise HTTPException(413, str(exc))
+    return J(net_wants.request(action, title, artist, pid))
+
+
+@app.get("/api/net/wants")
+def net_wants_list():
+    return J(net_wants.for_user())
+
+
+@app.get("/api/net/stream")
+def net_stream_media(request: Request, title: str = "", artist: str = ""):
+    """Écoute immédiate d'un titre du net, sans le télécharger : le serveur résout le meilleur flux
+    audio (YouTube, puis SoundCloud) et le retransmet, en-têtes Range compris pour pouvoir avancer
+    et reculer dans le titre. Rien n'est écrit dans la bibliothèque."""
+    if not title.strip():
+        raise HTTPException(400, "titre attendu")
+    rng = request.headers.get("range") or ""
+    hdrs = {"Range": rng} if rng else None
+    info, retry = net_stream.resolve(title, artist), True
+    while True:
+        upstream = net.stream(info["url"], read_timeout=15.0, headers=hdrs)
+        try:
+            resp = upstream.__enter__()
+        except net.NetError:
+            if not retry:
+                raise
+            retry = False
+            net_stream.forget(title, artist)  # le flux résolu ne répond plus : on en demande un autre
+            info = net_stream.resolve(title, artist)
+        else:
+            break
+    status = resp.status_code
+    passthru = {k: v for k, v in resp.headers.items()
+                if k in ("content-length", "content-range", "accept-ranges")}
+    passthru.setdefault("accept-ranges", "bytes")
+    media = resp.headers.get("content-type") or "audio/mpeg"
+
+    def relay():
+        try:
+            for chunk in resp.iter_bytes(1 << 16):
+                yield chunk
+        finally:
+            upstream.__exit__(None, None, None)
+
+    return StreamingResponse(relay(), status_code=status, headers=passthru, media_type=media)
+
+
+@app.get("/api/net/radio")
+def net_radio(title: str = "", artist: str = ""):
+    """Titres du même style que le titre du net qui vient de finir (radio Deezer de l'artiste)."""
+    seed = artist.strip() or title.strip()
+    return J({"tracks": covers.net_radio(seed, 25)})
+
+
+@app.get("/api/net/lyrics")
+def net_lyrics(title: str, artist: str = "", duration: float = 0):
+    """Paroles d'un titre écouté sur le net : recherche LRCLIB directe (rien n'est enregistré)."""
+    try:
+        d = lyrics.from_lrclib(title, artist, "", float(duration or 0))
+    except OSError:  # pas d'Internet : ce n'est pas un échec, Loom réessaiera tout seul
+        return J({**lyrics._empty(), "offline": True})
+    return J({"found": True, **d} if d else lyrics._empty())
+
+
+@app.get("/api/net/spotify-title")
+def net_spotify_title(url: str):
+    """Nom d'un titre à partir d'un lien ou URI Spotify (oEmbed public), pour les imports CSV d'export Spotify."""
+    m = re.search(r"spotify:(?:track|album):[A-Za-z0-9]+"
+                  r"|open\.spotify\.com/(?:intl-[a-z-]+/)?(?:track|album)/[A-Za-z0-9]+", url or "", re.I)
+    if not m:
+        raise HTTPException(400, "Lien ou URI Spotify attendu")
+    q = urllib.parse.quote(m[0], safe="")
+    try:
+        d = net.get_json(f"https://open.spotify.com/oembed?url={q}")
+    except net.NetError:  # pas grave : la ligne sera simplement ignorée côté import
+        return J({"title": ""})
+    return J({"title": str(d.get("title") or "")})
 
 
 # ------------------------------------------------------------------ playlists
@@ -1447,6 +1591,16 @@ def cover_search(q: str = "", kind: str = "album"):
 @app.get("/api/meta/search")
 def meta_search(q: str = ""):
     return covers.search_meta(q)
+
+
+@app.get("/api/meta/artist")
+def meta_artist(q: str = ""):
+    return covers.net_artist(q)
+
+
+@app.get("/api/meta/album")
+def meta_album(artist: str = "", title: str = ""):
+    return covers.net_album(artist, title)
 
 
 @app.get("/onde.crt", include_in_schema=False)
@@ -1632,15 +1786,18 @@ def jam_start():
 
 
 @app.get("/api/jam")
-def jam_host(after: int = 0, now: int = 0):
-    """Pour l'hôte : les titres ajoutés par les invités depuis `after` (et le titre en cours, pour eux)."""
+def jam_host(after: int = 0, now: int = 0, playing: int = -1, after_cmd: int = 0):
+    """Pour l'hôte : les titres ajoutés par les invités depuis `after`, et les commandes des amis (jam)
+    depuis `after_cmd`. L'hôte publie aussi son état (titre en cours, lecture en cours ou en pause)."""
     me = users.current()
     j = jam.of_host(me["id"])
     if not j:
         return {"active": False}
-    jam.set_now(me["id"], now or None)
+    jam.set_state(me["id"], now or None, None if playing < 0 else bool(playing))
     return {"active": True, "token": j["token"], "path": f"/jam/{j['token']}", "expires": j["expires"],
-            "items": [i for i in j["items"] if i["n"] > after], "guests": len(j["guests"])}
+            "items": [i for i in j["items"] if i["n"] > after], "guests": len(j["guests"]),
+            "queue": j["items"], "participants": len(j["members"]) + 1,
+            "cmds": jam.take_commands(j, after_cmd), "cseq": j["cseq"]}
 
 
 @app.delete("/api/jam")
@@ -1693,6 +1850,67 @@ def jam_cover(token: str, cid: str):
     if not path:
         _404("Pochette introuvable")
     return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ------------------------------------------------------------------ mode jam (amis connectés : tout le monde contrôle)
+def _member_or_401():
+    me = users.current()
+    if users.is_guest():
+        raise HTTPException(401, "Connecte-toi avec ton profil Onde pour contrôler la soirée.")
+    return me
+
+
+@app.post("/api/jam/{token}/join")
+def jam_join(token: str):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    try:
+        me_j = jam.join(j, me["id"], me["name"])
+    except ValueError as exc:
+        raise HTTPException(403, str(exc))
+    return J(jam.member_view(j, me["id"]))
+
+
+@app.get("/api/jam/{token}/state")
+def jam_state(token: str, after: int = 0):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    jam.join(j, me["id"], me["name"])  # rafraîchit la présence (et rejoint à la première visite)
+    return J(jam.member_view(j, me["id"]))
+
+
+@app.post("/api/jam/{token}/cmd")
+def jam_cmd(token: str, body: dict = Body(...)):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    try:
+        c = jam.command(j, me["id"], me["name"], str(body.get("cmd") or ""), body.get("arg"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "n": c["n"]}
+
+
+@app.delete("/api/jam/{token}/items/{n}")
+def jam_remove(token: str, n: int):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    try:
+        jam.remove_item(j, n, me["id"], me["name"])
+    except KeyError:
+        _404("Titre déjà retiré de la file")
+    return {"ok": True}
+
+
+@app.post("/api/jam/{token}/move")
+def jam_move(token: str, body: dict = Body(...)):
+    j = _jam_or_404(token)
+    me = _member_or_401()
+    try:
+        jam.move_item(j, _int(body.get("n"), 0, 2 ** 62, "titre attendu"),
+                      _int(body.get("before") or 0, 0, 2 ** 62, "position attendue"), me["id"], me["name"])
+    except KeyError:
+        _404("Titre introuvable dans la file")
+    return {"ok": True}
 
 
 @app.get("/jam/{token}", response_class=HTMLResponse, include_in_schema=False)
@@ -2167,5 +2385,5 @@ def qr_svg(text: str = ""):
 # --------------------------------------------------------------------------- #
 # Routes rangées dans leurs fichiers : playlists, import, maintenance, Pi, synchronisation
 # --------------------------------------------------------------------------- #
-for _router in (playlists_router, import_router, maintenance_router, pi_router, sync_router):
+for _router in (playlists_router, import_router, maintenance_router, pi_router, sync_router, subsonic_router):
     app.include_router(_router)

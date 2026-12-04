@@ -299,10 +299,10 @@ async function tickLyrics() {
     <p class="dc-line">${!s.enabled ? `<b class="bad">Recherche en ligne désactivée</b> (Réglages → Paroles en ligne).` : s.current
       ? `<span class="dc-spin"></span> Recherche : <b title="${esc(`${s.current.artist} — ${s.current.title}`)}">${esc(s.current.query || `${s.current.artist} — ${s.current.title}`)}</b> (${esc(s.current.why)})`
       : s.offlineSince ? `<b class="bad">LRCLIB injoignable</b> depuis ${ago(s.offlineSince)} — reprise automatique.`
-      : s.nextRound ? `En pause — prochaine tournée dans ${dur(s.nextRound - Date.now() / 1000)} (ou dès qu'un titre est lancé / ajouté).` : s.running ? (s.session.searches ? "En cours…" : "Démarre dans un instant (Onde finit d'abord de démarrer).") : "Arrêtée."}
+      : s.nextRound ? `En pause — prochaine tournée dans ${dur(s.nextRound - Date.now() / 1000)} (ou dès qu'un titre est lancé / ajouté).` : s.running ? (s.session.searches ? "En cours…" : "Démarre dans un instant (Loom finit d'abord de démarrer).") : "Arrêtée."}
       ${s.session.searches ? ` · depuis le démarrage : ${s.session.searches} recherche(s), ${s.session.requests || 0} requête(s) LRCLIB` : ""}${s.priority.length ? ` · ${s.priority.length} en priorité` : ""}</p>
     <h4>Dernières recherches</h4>
-    ${s.recent.length ? `<div class="dc-table">${s.recent.map((r) => `<div class="dc-tr"><time>${time(r.ts * 1000)}</time><span class="${RESULT[r.result]?.[1] || ""}">${esc(RESULT[r.result]?.[0] || r.result)}</span><span title="${esc(`${r.artist} — ${r.title}`)}">${esc(r.query || `${r.artist} — ${r.title}`)}${r.detail ? `<i class="dc-dim"> ← ${esc(r.detail)}</i>` : ""}</span><span class="dc-dim">${r.requests} req · ${r.ms} ms · ${esc(r.why)}</span></div>`).join("")}</div>` : `<p class="dc-line dc-dim">Aucune recherche depuis le démarrage d'Onde.</p>`}`;
+    ${s.recent.length ? `<div class="dc-table">${s.recent.map((r) => `<div class="dc-tr"><time>${time(r.ts * 1000)}</time><span class="${RESULT[r.result]?.[1] || ""}">${esc(RESULT[r.result]?.[0] || r.result)}</span><span title="${esc(`${r.artist} — ${r.title}`)}">${esc(r.query || `${r.artist} — ${r.title}`)}${r.detail ? `<i class="dc-dim"> ← ${esc(r.detail)}</i>` : ""}</span><span class="dc-dim">${r.requests} req · ${r.ms} ms · ${esc(r.why)}</span></div>`).join("")}</div>` : `<p class="dc-line dc-dim">Aucune recherche depuis le démarrage d'Loom.</p>`}`;
   } catch (e) { body.innerHTML = `<div class="dc-note err">${esc(authProblem || `Statut indisponible : ${e.message}`)}</div>`; }
   clearTimeout(tabTimer);
   tabTimer = setTimeout(tickLyrics, 3000);
@@ -353,7 +353,7 @@ async function renderSystem() {
     body.innerHTML = `<h4>Cette page</h4>${kv(pageInfo())}
       <h4>Serveur</h4>${kv({ version: d.version, machine: d.model || d.machine, système: d.platform, python: d.python, nom: d.hostname, "démarré depuis": dur(d.uptime), "allumé depuis": d.systemUptime ? dur(d.systemUptime) : "—",
         processeurs: d.cpus, charge: d.load ? d.load.map((x) => x.toFixed(2)).join(" / ") : "—", température: d.temperature != null ? `${d.temperature.toFixed(1)} °C` : "—",
-        mémoire: `${gb(m.available)} libres sur ${gb(m.total)} — Onde : ${gb(m.onde)}`, https: d.https ? "oui" : "non", "mot de passe": d.password ? "oui" : "non", port: d.port, "lecteur Pi (mpv)": d.pi ? "oui" : "non" })}
+        mémoire: `${gb(m.available)} libres sur ${gb(m.total)} — Loom : ${gb(m.onde)}`, https: d.https ? "oui" : "non", "mot de passe": d.password ? "oui" : "non", port: d.port, "lecteur Pi (mpv)": d.pi ? "oui" : "non" })}
       <h4>Disques</h4>${kv(Object.fromEntries((d.disks || []).map((x) => [x.path, `${gb(x.free)} libres sur ${gb(x.total)}`])))}
       <h4>Bibliothèque</h4>${kv({ ...d.library, "surveillance des dossiers": d.watching ? "oui" : "non", musique: d.paths.music, données: d.paths.data, base: `${d.paths.db} (${size(d.paths.dbSize)})` })}
       <h4>Outils</h4>${kv({ ffmpeg: d.tools.ffmpeg || "absent", "yt-dlp": d.tools.ytdlp || "absent", "IA (paroles)": d.tools.ai.available ? `oui (${d.tools.ai.model})` : `non — ${d.tools.ai.reason || ""}` })}
@@ -394,7 +394,7 @@ function journalText() {
     .map((i) => `${new Date(i.ts).toISOString()} ${LV_LABEL(i.level)} [${i.where === "local" ? "cette page" : SOURCES[i.source] || i.source}] ${i.message}`).join("\n");
 }
 function report() {
-  return `Onde — rapport du ${new Date().toLocaleString("fr-FR")}\n\n== Page ==\n${fmt(pageInfo())}\n\n== Serveur ==\n${fmt(lastInfo || {})}\n\n== Journal ==\n${journalText()}`;
+  return `Loom — rapport du ${new Date().toLocaleString("fr-FR")}\n\n== Page ==\n${fmt(pageInfo())}\n\n== Serveur ==\n${fmt(lastInfo || {})}\n\n== Journal ==\n${journalText()}`;
 }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); }
@@ -467,7 +467,7 @@ async function onChange(e) {
 const AsyncFunction = Object.getPrototypeOf(async function () { /* */ }).constructor;
 const HELP = `Commandes : n'importe quel JavaScript, résultat affiché ici. Raccourcis disponibles :
   player            le lecteur (player.current, player.queue, player.next(), player.seek(30)…)
-  api               l'API d'Onde (await api.get("/api/info"), await api.get("/api/lyrics/status"))
+  api               l'API d'Loom (await api.get("/api/info"), await api.get("/api/lyrics/status"))
   dev               ce que note la console (dev.logs, dev.net)
   clear             efface l'affichage`;
 

@@ -1,5 +1,5 @@
 // Briques HTML réutilisables : listes de titres, cartes, étagères, en-têtes.
-import { esc, enc, icon, fmtTime, fmtRel, cover, coverImg, mosaic, likedCover, placeholder } from "./util.js";
+import { esc, enc, icon, fmtTime, fmtRel, fmtNum, cover, coverImg, mosaic, likedCover, placeholder } from "./util.js";
 import { offline, DOWNLOADABLE } from "./offline.js";
 
 // Registre des listes affichées : permet de lancer la lecture depuis n'importe quelle ligne.
@@ -35,6 +35,7 @@ function row(t, i, o) {
   <div class="c-title">${o.cover ? `<div class="rc">${cover(t.cover, 96, t.album, "note")}</div>` : ""}<div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2">${DLM}${hi}${artistLinks(t)}${o.note ? `<span class="note-m">· ${esc(o.note(t))}</span>` : ""}</div></div></div>
   ${o.album ? `<div class="c-album">${o.note ? `<span class="note">${esc(o.note(t))}</span>` : `<a href="#/album/${t.albumId}">${esc(t.album)}</a>`}</div>` : ""}
   ${o.album && o.added ? `<div class="c-added">${fmtRel(t.padded || t.added)}</div>` : ""}
+  ${o.plays ? `<div class="c-plays">${fmtNum(t.plays || 0)}</div>` : ""}
   <div class="c-like"><button class="icon-btn like${t.liked ? " on" : ""}" data-like="${t.id}" aria-label="${t.liked ? "Retirer des titres likés" : "Liker"}">${icon(t.liked ? "heart-fill" : "heart")}</button></div>
   <div class="c-dur">${fmtTime(t.dur)}</div>
   <div class="c-more"><button class="icon-btn more" data-more aria-label="Plus d'options">${icon("more")}</button></div>
@@ -65,9 +66,9 @@ export function trackList(tracks, o = {}) {
   o = { album: true, added: false, cover: true, numbered: false, sortable: false, discs: false, head: true, ...o };
   if (!tracks.length) return o.empty || "";
   const listId = registerList(tracks, o.ctx || null, o.allIds);
-  const cls = ["tl", tracks.length > 300 ? "long" : "", o.album ? "" : "no-album", o.album && !o.added ? "no-added" : "", o.numbered ? "numbered" : "", o.sortable ? "sortable" : ""]
+  const cls = ["tl", tracks.length > 300 ? "long" : "", o.album ? "" : "no-album", o.album && !o.added ? "no-added" : "", o.numbered ? "numbered" : "", o.sortable ? "sortable" : "", o.plays ? "plays" : ""]
     .filter(Boolean).join(" ");
-  const head = o.head ? `<div class="tl-head"><div class="c-num">#</div><div>Titre</div>${o.album ? "<div>Album</div>" : ""}${o.album && o.added ? '<div class="c-added">Ajouté</div>' : ""}<div></div><div class="c-dur">${icon("clock", "sm")}</div><div></div>${o.sortable ? "<div></div>" : ""}</div>` : "";
+  const head = o.head ? `<div class="tl-head"><div class="c-num">#</div><div>Titre</div>${o.album ? "<div>Album</div>" : ""}${o.album && o.added ? '<div class="c-added">Ajouté</div>' : ""}${o.plays ? '<div class="c-plays">Écoutes</div>' : ""}<div></div><div class="c-dur">${icon("clock", "sm")}</div><div></div>${o.sortable ? "<div></div>" : ""}</div>` : "";
   const multiDisc = o.discs && new Set(tracks.map((t) => t.disc || 1)).size > 1;
   // longues listes : les 150 premières lignes tout de suite, le reste juste après (flushLists)
   const first = tracks.length > 300 && !multiDisc && !o.sortable ? 150 : tracks.length;
@@ -206,9 +207,9 @@ export function grid(cards) {
  * Grande grille (1 800 albums…) : les cartes sont ajoutées par paquets à l'approche du bas de l'écran,
  * comme les longues listes de titres. Remplace le contenu de `box`.
  */
-export function mountGrid(box, cards, first = 72, step = 96) {
-  if (cards.length <= first + step) { box.innerHTML = grid(cards); return; }
-  box.innerHTML = `<div class="grid">${cards.slice(0, first).join("")}</div>`;
+export function mountGrid(box, cards, first = 72, step = 96, cls = "grid") {
+  if (cards.length <= first + step) { box.innerHTML = cls === "grid" ? grid(cards) : `<div class="${cls}">${cards.join("")}</div>`; return; }
+  box.innerHTML = `<div class="${cls}">${cards.slice(0, first).join("")}</div>`;
   const g = box.firstElementChild;
   let at = first;
   const scroller = box.closest("#main") || null;
@@ -220,7 +221,7 @@ export function mountGrid(box, cards, first = 72, step = 96) {
   let io = null;
   const more = () => {
     if (!g.isConnected) { io?.disconnect(); return; }
-    g.insertAdjacentHTML("beforeend", cards.slice(at, at + step).join(""));
+    g.insertAdjacentHTML("beforeend", cards.slice(at, at + step).join(""));  // (g = le conteneur cls)
     at += step;
     if (at >= cards.length) { io?.disconnect(); sentinel.remove(); return; }
     requestAnimationFrame(() => { if (near()) more(); });
@@ -230,18 +231,20 @@ export function mountGrid(box, cards, first = 72, step = 96) {
   io.observe(sentinel);
 }
 
-export function hero({ kind, title, coverHtml, round = false, meta = "", desc = "", editable = false, titleAct = "" }) {
+export function hero({ kind, title, coverHtml, round = false, meta = "", desc = "", editable = false, titleAct = "", banner = false, metaTop = false }) {
   const len = (title || "").length;
   const size = len > 42 ? "xlong" : len > 20 ? "long" : "";
-  return `<header class="hero">
+  return `<header class="hero${banner ? " banner" : ""}">
+    <span class="hero-blur" aria-hidden="true">${coverHtml}</span>
     <div class="hero-cover${round ? " round" : ""}${editable ? " editable" : ""}"${editable ? ' data-act="edit-cover" role="button" tabindex="0" aria-label="Changer la pochette"' : ""}>
       ${coverHtml}${editable ? `<div class="edit-hint">${icon("image")}<span>Changer la pochette</span></div>` : ""}
     </div>
     <div class="hero-info">
       <div class="hero-kind">${esc(kind)}</div>
+      ${metaTop && meta ? `<div class="hero-meta">${meta}</div>` : ""}
       <h1 class="hero-title ${size}${titleAct ? " click" : ""}"${titleAct ? ` data-act="${titleAct}"` : ""}>${esc(title)}</h1>
       ${desc ? `<div class="hero-desc">${esc(desc)}</div>` : ""}
-      <div class="hero-meta">${meta}</div>
+      ${!metaTop ? `<div class="hero-meta">${meta}</div>` : ""}
     </div>
   </header>`;
 }
@@ -250,6 +253,7 @@ export function actionBar(key, extra = "") {
   return `<div class="actions">
     <button class="play-btn accent xl" data-play="${esc(key)}" aria-label="Lecture">${icon("play")}</button>
     <button class="icon-btn p-shuffle" data-act="shuffle" aria-label="Lecture aléatoire" title="Lecture aléatoire">${icon("shuffle")}</button>
+    <button class="icon-btn p-smart" aria-label="Smart Shuffle" title="Smart Shuffle : glisse des suggestions dans la file">${icon("sparkles")}</button>
     ${offlineButton(key)}
     ${extra}
   </div>`;

@@ -1,10 +1,10 @@
 // Pages de l'application.
-import { api, emit } from "./api.js";
+import { api, emit, netId, cacheNetTrack, reversedKeys } from "./api.js";
 import {
-  $, $$, esc, enc, icon, fmtTime, fmtLong, plural, cover, coverImg, likedCover, greeting, hue, debounce, isTouch, storage,
+  $, $$, esc, enc, icon, fmtTime, fmtLong, fmtNum, plural, cover, coverImg, likedCover, greeting, hue, debounce, isTouch, storage,
 } from "./util.js";
 import {
-  trackList, albumCard, artistCard, playlistCard, likedCard, newPlaylistCard, shelf, grid, hero, actionBar, emptyState,
+  trackList, albumCard, artistCard, playlistCard, shelf, grid, hero, actionBar, emptyState,
   playlistCover, lists, flushLists, mixCard, mountGrid, filterBox, bindFilter,
 } from "./components.js";
 import { editAlbum, coverDialog, editPlaylist, deletePlaylist, download, playlistSubmenu, addToPlaylist, createPlaylist } from "./dialogs.js";
@@ -12,9 +12,9 @@ import { openMenu, makeSortable, toast, toastError, openModal } from "./ui.js";
 import { renderImport } from "./upload.js";
 import { askTrack } from "./asks.js";
 import { publicBase, copy } from "./profiles.js";
-import { canImport, isAdmin } from "./profiles.js";
+import { canImport, isAdmin, currentUser } from "./profiles.js";
 import { offline } from "./offline.js";
-import { smartCard, newSmartCard } from "./smart.js";
+import { smartCover } from "./smart.js";
 
 let page = null; // { setColor, setTopTitle, player, info }
 export function bindViews(ctx) { page = ctx; }
@@ -25,10 +25,10 @@ const DEFAULT_C = "#3a2f66";
 export async function home(el) {
   const d = await api.get("/api/home");
   const s = d.stats;
-  document.title = "Onde";
+  document.title = "Loom";
   if (!s.tracks) {
     page.setColor(DEFAULT_C);
-    el.innerHTML = `<div class="page">${emptyState("logo", "Bienvenue sur Onde",
+    el.innerHTML = `<div class="page">${emptyState("logo", "Bienvenue sur Loom",
       "Ta bibliothèque est vide. Importe tes MP3 depuis ce téléphone ou cet ordinateur : glisse-les dans la fenêtre ou choisis des fichiers.",
       `<a class="btn primary" href="#/import">${icon("upload")} Importer de la musique</a>
        <p class="dim" style="margin-top:22px;font-size:13px">Tu peux aussi copier tes dossiers dans <code>${esc(page.info?.musicDir || "~/Musique")}</code> sur le Raspberry Pi.</p>`)}</div>`;
@@ -36,6 +36,11 @@ export async function home(el) {
   }
   const quick = [];
   const seen = new Set();
+  if (d.lastTrack) {
+    const lt = d.lastTrack;
+    quick.push({ href: `#/album/${lt.albumId}`, name: `${lt.title} · ${lt.artist}`, cover: cover(lt.cover, 96, lt.title, "disc"), key: `track:${lt.id}`, color: lt.color });
+    seen.add(lt.albumId);
+  }
   if (s.liked) quick.push({ href: "#/liked", name: "Titres likés", cover: likedCover(), key: "liked", color: "#4b2fd8" });
   for (const p of d.playlists.slice(0, 3)) quick.push({ href: `#/playlist/${p.id}`, name: p.name, cover: playlistCover(p, 96), key: `playlist:${p.id}`, color: p.color });
   for (const a of [...d.recentlyPlayed, ...d.recentAlbums]) {
@@ -47,120 +52,344 @@ export async function home(el) {
   const baseColor = quick.find((q) => q.color)?.color || DEFAULT_C;
   page.setColor(baseColor);
   const qt = (q) => `<div class="qt" data-color="${esc(q.color || "")}"><div class="qt-cover">${q.cover}</div><a class="card-link qt-name ell" href="${q.href}">${esc(q.name)}</a><button class="fab" data-play="${esc(q.key)}" aria-label="Lire">${icon("play")}</button></div>`;
+  // carte « Jam du soir » (statut en mémoire 30 s : changer d'onglet ne martèle pas l'API)
+  if (!homeJam.ts || Date.now() - homeJam.ts > 30000) {
+    try { const j = await api.get("/api/jam");
+      homeJam = { ts: Date.now(), state: j.active ? { active: true, participants: j.participants } : { active: false } };
+    } catch { homeJam = { ts: Date.now(), state: { active: false } }; }
+  }
+  const jamHero = (j) => `<a class="jam-hero${j.active ? " on" : ""}" href="#/jam">
+    <span class="jh-ic">${icon("qr")}</span>
+    <span class="jh-tx"><b>Jam du soir</b><span>${j.active ? `${plural(j.participants, "personne", "personnes")} en ligne — ta soirée tourne` : "Tes potes ajoutent des titres depuis leur téléphone, sans compte"}</span></span>
+    <span class="jh-go">${icon("next")}</span></a>`;
+  const topTracks = d.topTracks.length
+    ? `<section class="section"><div class="sec-head"><h2>Tes titres du moment</h2></div>${trackList(d.topTracks.slice(0, 5), { ctx: { key: "top", label: "Tes titres du moment", href: "#/", kind: "tes favoris" }, head: false, added: false })}</section>` : "";
+  const wrapped = `<a class="wrapped" href="#/stats"><span class="w-year">${new Date().getFullYear()}</span>
+    <span class="w-tx"><b>Tes sons de l'année</b><span>Ta saison musicale, chiffres à l'appui</span></span>
+    <span class="w-go">${icon("next")}</span></a>`;
+  const tabs = {
+    tout: () => `<div class="quick">${quick.map(qt).join("")}</div>
+      ${wrapped}
+      ${shelf("Tes mixes", (d.mixes || []).map(mixCard))}
+      ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)))}
+      ${topTracks}`,
+    musique: () => `${shelf("Ajoutés récemment", d.recentAlbums.map((a) => albumCard(a)), "#/library/albums")}
+      ${shelf("Tes artistes", d.artists.map(artistCard), "#/library/artists")}
+      ${topTracks}
+      ${shelf("À redécouvrir", d.randomAlbums.map((a) => albumCard(a)))}`,
+    jam: () => `${jamHero(homeJam.state)}
+      <section class="section"><div class="sec-head"><h2>Comment ça marche</h2></div>
+        <div class="jam-steps">
+          <div><b>1.</b> Tu lances la soirée : Loom crée un lien avec QR code.</div>
+          <div><b>2.</b> Tes potes le scannent (même Wi-Fi) : ils arrivent sur Loom, sans compte ni appli.</div>
+          <div><b>3.</b> Ils ajoutent des titres à ta file, tu gardes la télécommande.</div>
+        </div></section>
+      ${shelf("À mettre ce soir", d.playlists.map(playlistCard), "#/library/playlists")}`,
+  };
+  const cur = tabs[storage.get("onde.homeTab", "tout")] ? storage.get("onde.homeTab", "tout") : "tout";
   el.innerHTML = `<div class="page">
-    <div class="greet-row"><h1 class="greet">${greeting()}</h1><a class="chip" href="#/stats">${icon("chart", "sm")} Tes stats</a></div>
-    <div class="quick">${quick.map(qt).join("")}</div>
-    ${shelf("Tes mixes", (d.mixes || []).map(mixCard))}
-    ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)))}
-    ${d.topTracks.length ? `<section class="section"><div class="sec-head"><h2>Tes titres du moment</h2></div>${trackList(d.topTracks.slice(0, 5), { ctx: { key: "top", label: "Tes titres du moment", href: "#/", kind: "tes favoris" }, head: false, added: false })}</section>` : ""}
-    ${shelf("Ajoutés récemment", d.recentAlbums.map((a) => albumCard(a)), "#/library/albums")}
-    ${shelf("Tes artistes", d.artists.map(artistCard), "#/library/artists")}
-    ${shelf("Tes playlists", d.playlists.map(playlistCard), "#/library/playlists")}
-    ${shelf("À redécouvrir", d.randomAlbums.map((a) => albumCard(a)))}
-  </div>`;
-  if (!isTouch()) {
+    <div class="sp-head"><a class="sp-av" href="#/settings" aria-label="Ton profil">${esc((currentUser().name || "L")[0].toUpperCase())}</a><a class="sp-search" href="#/search">${icon("search")}<span>Que veux-tu écouter ?</span></a></div>
+    <div class="home-tabs">
+      <button class="on" data-tab="tout">Tout</button>
+      <button data-tab="musique">Musique</button>
+      <button data-tab="jam">Jam</button>
+    </div>
+    <div id="home-body">${tabs[cur]()}</div></div>`;
+  const bindQt = () => {
+    if (isTouch()) return;
     $$(".qt", el).forEach((q) => {
       q.addEventListener("pointerenter", () => q.dataset.color && page.setColor(q.dataset.color));
       q.addEventListener("pointerleave", () => page.setColor(baseColor));
     });
-  }
+  };
+  $$(".home-tabs button", el).forEach((b) => b.addEventListener("click", () => {
+    storage.set("onde.homeTab", b.dataset.tab);
+    $$(".home-tabs button", el).forEach((x) => x.classList.toggle("on", x === b));
+    const body = $("#home-body", el);
+    if (body) body.innerHTML = tabs[b.dataset.tab] ? tabs[b.dataset.tab]() : tabs.tout();
+    flushLists(el);
+    bindQt();
+  }));
+  bindQt();
+}
+
+let homeJam = { ts: 0, state: { active: false } };
+
+// ---------------------------------------------------------------- Jam du soir (page de l'onglet Jam)
+export async function jamView(el) {
+  document.title = "Jam · Loom";
+  page.setColor("#3a2440");
+  const j = await api.get("/api/jam").catch(() => ({ active: false }));
+  let pls = [];
+  try { pls = await api.get("/api/playlists"); } catch { /* tant pis : la page reste utile */ }
+  el.innerHTML = `<div class="page">
+    <h1 class="page-title">Jam du soir</h1>
+    <div class="settings-card jam-hero-lg${j.active ? " on" : ""}">
+      <span class="jh-ic big">${icon("qr")}</span>
+      <div class="sc-text"><h3>${j.active ? "Ta soirée est lancée" : "Ce soir, on écoute ensemble"}</h3>
+        <p class="muted">${j.active ? `${plural(j.participants, "personne", "personnes")} en ligne. Tes potes scannent le code, cherchent dans ta bibliothèque et ajoutent des titres à la file — sans compte ni appli. Un invité peut aussi piloter la lecture depuis son téléphone.`
+          : "Lance une soirée : un QR code s'affiche, tes potes le scannent (même Wi-Fi) et ajoutent des titres à ta file depuis leur téléphone. Sans compte ni appli."}</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn white" data-jam-open>${icon("qr", "sm")} ${j.active ? "Voir le QR code" : "Lancer une soirée"}</button>
+        ${j.active ? `<button class="btn danger" data-jam-stop>${icon("close", "sm")} Arrêter</button>` : ""}
+      </div>
+    </div>
+    <section class="section"><div class="sec-head"><h2>Comment ça marche</h2></div>
+      <div class="jam-steps">
+        <div><b>1.</b> Tu lances la soirée : Loom crée un lien avec QR code.</div>
+        <div><b>2.</b> Tes potes le scannent depuis l'appareil photo (même Wi-Fi) : ils arrivent sur Loom, sans compte ni appli.</div>
+        <div><b>3.</b> Ils cherchent dans ta bibliothèque et ajoutent à la file ; toi tu gardes la télécommande (et un invité peut piloter la lecture).</div>
+      </div></section>
+    ${shelf("À mettre ce soir", pls.map(playlistCard), "#/library/playlists")}
+  </div>`;
+  $("[data-jam-open]", el)?.addEventListener("click", () => openJam());
+  $("[data-jam-stop]", el)?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    await api.del("/api/jam").catch(() => {});
+    homeJam = { ts: 0, state: { active: false } };
+    toast("Soirée terminée : le lien ne marche plus");
+    page.refresh();
+  });
 }
 
 // ---------------------------------------------------------------- recherche
 let searchSeq = 0;
 export async function search(el, [raw = ""]) {
   const q0 = decodeURIComponent(raw);
-  document.title = "Rechercher · Onde";
+  document.title = "Rechercher · Loom";
   page.setColor("#26232f");
   el.innerHTML = `<div class="page">
-    <div class="search-top"><label class="search-box">${icon("search")}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q0)}" data-autofocus autocomplete="off" enterkeyhint="search" spellcheck="false"></label></div>
+    <div class="search-top"><label class="search-box">${icon("search")}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q0)}" data-autofocus autocomplete="off" enterkeyhint="search" spellcheck="false"></label><button class="search-cancel" type="button">Annuler</button><div id="ac" class="ac" hidden></div></div>
     <div id="sr"></div></div>`;
   const input = $("#q", el);
   const out = $("#sr", el);
-  let netResults = [];
+  const ac = $("#ac", el);
+  const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let histItems = [];
+  // Une recherche validée (Entrée, blur, suggestion ou navigation) rejoint l'historique du profil.
+  const commit = (v) => {
+    const t = String(v || "").trim();
+    if (t.length < 2) return;
+    histItems = [{ id: 0, query: t }, ...(histItems || []).filter((h) => fold(h.query) !== fold(t))].slice(0, 25);
+    api.post("/api/search/history", { query: t }).catch(() => {});
+  };
+  const hideAc = () => { ac.hidden = true; };
+  const drawAc = () => {
+    const v = fold(input.value.trim());
+    if (v.length < 2) { hideAc(); return; }
+    const hs = (histItems || []).filter((h) => fold(h.query).includes(v) && fold(h.query) !== v).slice(0, 4);
+    const arts = netArtists.filter((a) => fold(a.name).includes(v) && fold(a.name) !== v).slice(0, 4);
+    if (!hs.length && !arts.length) { hideAc(); return; }
+    ac.innerHTML = hs.map((h) => `<button class="ac-row" data-ac="${esc(h.query)}">${icon("clock", "sm")}<span class="ell">${esc(h.query)}</span></button>`).join("")
+      + arts.map((a) => `<button class="ac-row" data-ac="${esc(a.name)}">${icon("user", "sm")}<span class="ell">${esc(a.name)}</span><small>artiste</small></button>`).join("");
+    ac.hidden = false;
+  };
+  const historyHtml = (items) => items.length ? `<div class="sec-head hist-head"><h2>Recherches récentes</h2><button class="link" id="hist-clear">Tout effacer</button></div>
+    <div class="hist-list">${items.map((h) => `<div class="hist-row" data-hist-q="${esc(h.query)}">${icon("clock", "sm")}<a class="hist-q ell" href="#/search/${enc(h.query)}">${esc(h.query)}</a><button class="icon-btn" data-hist-del="${h.id}" aria-label="Retirer de l'historique">${icon("close", "sm")}</button></div>`).join("")}</div>` : "";
   const run = async (text) => {
     const token = ++searchSeq;
     const url = text.trim() ? `#/search/${enc(text)}` : "#/search";
     if (location.hash !== url) history.replaceState(null, "", url);
     if (!text.trim()) {
-      const genres = await api.get("/api/genres");
+      const [genres, h] = await Promise.all([api.get("/api/genres"), api.get("/api/search/history").catch(() => ({ items: [] }))]);
       if (token !== searchSeq) return;
-      out.innerHTML = browseHtml(genres);
+      histItems = h.items || [];
+      out.innerHTML = historyHtml(histItems) + browseHtml(genres);
       return;
     }
-    const [r, net] = await Promise.all([
-      api.get(`/api/search?q=${enc(text)}`),
-      api.get(`/api/search/net?q=${enc(text)}`).catch(() => ({ results: [] })),
-    ]);
+    // La recherche du net part tout de suite : ses résultats s'affichent dès qu'ils arrivent,
+    // sans faire croire entre-temps qu'il n'y a rien.
+    const netP = api.get(`/api/meta/search?q=${enc(text)}`).catch(() => null);
+    const wantsP = api.get("/api/net/wants").catch(() => []);
+    const r = await api.get(`/api/search?q=${enc(text)}`);
     if (token !== searchSeq) return;
-    netResults = (net.results || []).slice(0, 12);
-    out.innerHTML = (netResults.length ? shelf("Sur internet", netResults.map(netCard)) : "") + (r.shortened ? `<p class="suggest">Recherche raccourcie : « <b>${esc(r.shortened)}</b> »</p>` : "") + (r.suggestion ? `<p class="suggest">Résultats pour « <b>${esc(r.suggestion)}</b> » — aucun résultat exact pour « ${esc(text)} ».</p>` : "") + resultsHtml(r, r.suggestion || text)
+    out.innerHTML = (r.shortened ? `<p class="suggest">Recherche raccourcie : « <b>${esc(r.shortened)}</b> »</p>` : "") + (r.suggestion ? `<p class="suggest">Résultats pour « <b>${esc(r.suggestion)}</b> » — aucun résultat exact pour « ${esc(text)} ».</p>` : "") + resultsHtml(r, r.suggestion || text)
       + `<div class="ask-cta listener-only"><div><b>Pas le bon titre ?</b><p class="muted">Demande « ${esc(text.trim())} » à l'admin : il l'ajoute à la bibliothèque (ou la mini IA décide au bout de 5 min).</p></div>
         <button class="btn white" data-ask-q="${esc(text.trim())}">${icon("upload")} Demander ce titre</button></div>`;
+    $("#net", out)?.insertAdjacentHTML("afterbegin", `<p class="net-wait">${icon("clock", "sm")} Recherche sur internet…</p>`);
     flushLists(out);
+    await renderNet(out, r, text, token, netP, wantsP, r.suggestion || text);
   };
   out.addEventListener("click", async (e) => {
     const nb = e.target.closest("[data-net-play]");
     if (nb) { e.preventDefault(); e.stopPropagation(); netPlay(nb); return; }
     const lb = e.target.closest("[data-net-like]");
     if (lb) { e.preventDefault(); e.stopPropagation(); netLike(lb); return; }
+    const del = e.target.closest("[data-hist-del]");
+    if (del) {
+      e.preventDefault();
+      api.del(`/api/search/history/${del.dataset.histDel}`).catch(() => {});
+      histItems = histItems.filter((h) => String(h.id) !== String(del.dataset.histDel));
+      del.closest(".hist-row")?.remove();
+      if (!$(".hist-row", out)) { $(".hist-head", out)?.remove(); $(".hist-list", out)?.remove(); }
+      return;
+    }
+    if (e.target.closest("#hist-clear")) {
+      e.preventDefault();
+      api.del("/api/search/history").catch(() => {});
+      histItems = [];
+      $(".hist-head", out)?.remove();
+      $(".hist-list", out)?.remove();
+      return;
+    }
     const b = e.target.closest("[data-ask-q]");
     if (!b) return;
     b.disabled = true;
     try { await askTrack(b.dataset.askQ); b.innerHTML = `${icon("check")} Demandé`; } catch (err) { toastError(err); b.disabled = false; }
   });
-  input.addEventListener("input", debounce(() => run(input.value).catch(toastError), 150));
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+  bindNetRows(out);
+  input.addEventListener("input", () => { drawAc(); runSoon(); });
+  const runSoon = debounce(() => run(input.value).catch(toastError), 150);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { commit(input.value); hideAc(); input.blur(); } });
+  input.addEventListener("blur", () => { commit(input.value); setTimeout(hideAc, 140); });
+  $(".search-cancel", el)?.addEventListener("click", () => {
+    input.value = "";
+    hideAc();
+    input.blur();
+    run("").catch(toastError);
+  });
+  ac.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("[data-ac]");
+    if (!b) return;
+    e.preventDefault();
+    input.value = b.dataset.ac;
+    hideAc();
+    commit(input.value);
+    run(input.value).catch(toastError);
+  });
+  commit(q0);
   await run(q0);
 }
 
-  function netPlay(btn) {
-    const t = netResults[Number(btn.dataset.netPlay)];
-    if (!t) return;
-    emit("play-net", { title: t.title, artist: t.artist, thumb: t.thumb, cover: t.cover, duration: t.duration });
+// ---------------------------------------------------------------- titres du net (comme Spotify)
+// Les titres pas encore téléchargés s'affichent dans la liste, s'écoutent en direct (le serveur
+// relaie le flux, rien n'est enregistré) et se gardent d'un like ou d'un ajout en playlist.
+let netTracks = [];
+let netWants = [];
+let netArtists = [];
+let netCtx = null;  // contexte de lecture des titres du net (recherche, album…), surchargé par page
+
+async function renderNet(out, local, q, token, dP = null, wantsP = null, shownQ = "") {
+  let d = null, wants = [];
+  try { [d, wants] = await Promise.all([dP ?? api.get(`/api/meta/search?q=${enc(q)}`), wantsP ?? api.get("/api/net/wants")]); }
+  catch { /* pas de réseau : pas de titres du net, la recherche locale reste là */ }
+  if (token !== searchSeq) return;
+  netWants = Array.isArray(wants) ? wants : [];
+  netCtx = null;
+  const sec = $("#net", out);
+  if (!sec) return;
+  const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const localKeys = new Set((local.tracks || []).map((t) => `${fold(t.title)}|${fold(t.artist)}`));
+  const seen = new Set();
+  netTracks = (d?.results || []).filter((t) => t.title && t.artist
+    && !localKeys.has(`${fold(t.title)}|${fold(t.artist)}`)
+    && !seen.has(`${fold(t.title)}|${fold(t.artist)}`) && seen.add(`${fold(t.title)}|${fold(t.artist)}`));
+  const arts = [];
+  for (const a of (d?.artists || []))
+    if (a.name && !arts.some((b) => fold(b.name) === fold(a.name))) arts.push(a);
+  netArtists = arts.slice(0, 8);
+  if (!netTracks.length && !netArtists.length) {
+    const none = !local.tracks.length && !local.albums.length && !local.artists.length && !local.playlists.length;
+    sec.outerHTML = none
+      ? emptyState("search", `Aucun résultat pour « ${esc(shownQ || q)} »`, "Vérifie l'orthographe, ou demande ce titre à l'admin juste en dessous.")
+      : "";
+    return;
   }
+  sec.innerHTML = (netArtists.length ? shelf("Artistes", netArtists.map(netArtistCard)) : "")
+    + (netTracks.length ? `<div class="tl no-album no-added">${netTracks.map(netRow).join("")}</div>` : "");
+  $(".empty", out)?.remove();  // des titres trouvés sur le net : pas de « aucun résultat »
+}
 
-  async function netLike(btn) {
-    const t = netResults[Number(btn.dataset.netLike)];
-    if (!t || btn.classList.contains("done")) return;
-    btn.disabled = true;
-    try {
-      const q = [t.artist, t.title].filter(Boolean).join(" - ") || t.title || "";
-      const r = await api.post("/api/import-url", { url: q });
-      if (r && r.status === "added" && r.track) {
-        await api.put(`/api/liked/${r.track.id}`);
-        emit("liked", { id: r.track.id, liked: true });
-        emit("library");
-        btn.classList.add("done");
-        btn.innerHTML = icon("heart-fill");
-        toast(`« ${t.title} » dans les titres likés`);
-        run(input.value);
-      } else {
-        toast((r && r.error) || "Téléchargement impossible");
-        btn.disabled = false;
-      }
-    } catch (err) {
-      toastError(err);
-      btn.disabled = false;
-    }
-  }}
+// Carte d'un artiste trouvé sur le net : le clic ouvre sa page (titres du net si absent de la bibliothèque)
+const netArtistCard = (a) => `<div class="card round">
+  <div class="cv">${cover(a.cover, 384, a.name, "user", a.name)}</div>
+  <a class="card-link" href="#/artist/${enc(a.name)}"><div class="c1 ell">${esc(a.name)}</div></a>
+  <div class="c2">Artiste · sur le net</div>
+</div>`;
 
-function netCard(t, i) {
-  return `<div class="card">
-    <div class="cv">${cover(t.thumb || t.cover, 192, t.title, "disc")}<button class="fab" data-net-play="${i}" aria-label="Lire en direct">${icon("play")}</button><button class="net-like" data-net-like="${i}" aria-label="Télécharger et aimer" title="Télécharger et mettre dans les likés">${icon("heart")}</button></div>
-    <div class="c1 ell">${esc(t.title || "")}</div>
-    <div class="c2 ell">${esc(t.artist || "")}</div>
+function netRow(t) {
+  const w = netWants.find((x) => x.title === t.title && x.artist === t.artist && x.status !== "error");
+ const want = w && w.status === "pending";
+  const done = w && w.status === "done";
+  return `<div class="row net" data-net="${esc(netId(t))}" tabindex="0">
+    <div class="c-num"><button class="rowplay" tabindex="-1" data-net-play aria-label="Lire">${icon("play")}</button></div>
+    <div class="c-title"><div class="rc">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div>
+      <div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2"><a href="#/artist/${enc(t.artist)}">${esc(t.artist)}</a>${t.album ? ` · ${esc(t.album)}` : ""}</div></div></div>
+    <div class="c-album">${esc(t.album || "")}</div>
+    <div class="c-like"><button class="icon-btn like${done || want ? " on" : ""}${want ? " want" : ""}" data-net-like
+      aria-label="${done ? "Dans tes titres likés" : "Liker : le titre sera téléchargé"}">${icon(done || want ? "heart-fill" : "heart")}</button></div>
+    <div class="c-dur">${t.duration ? fmtTime(t.duration) : ""}</div>
+    <div class="c-more"><button class="icon-btn more" data-net-more aria-label="Plus d'options">${icon("more")}</button></div>
   </div>`;
 }
 
+function playNet(start) {
+  const ctx = netCtx || { key: `search:${enc(netTracks[0]?.artist || "")}`, label: `Recherche « ${netTracks[0]?.artist || ""} »`, kind: "le net" };
+  page.player.playList(netTracks.map(cacheNetTrack), start, ctx);
+}
+
+function bindNetRows(out) {
+  out.addEventListener("click", async (e) => {
+    const netEl = e.target.closest(".row.net");
+    if (!netEl) return;
+    const i = netTracks.findIndex((t) => netId(t) === netEl.dataset.net);
+    if (e.target.closest("[data-net-play]") || (!e.target.closest("button") && !e.target.closest("a") && !e.target.closest(".c-like, .c-more"))) {
+      if (i >= 0) playNet(i);
+      return;
+    }
+    if (e.target.closest("[data-net-like]")) { if (i >= 0) netLike(netEl, i); return; }
+    if (e.target.closest("[data-net-more]")) netMenu(e, i);
+  });
+}
+
+async function netLike(rowEl, i) {
+  const t = netTracks[i];
+  const btn = $("[data-net-like]", rowEl);
+  if (!btn || btn.classList.contains("want") || btn.classList.contains("on")) return;
+  btn.classList.add("on", "want");
+  btn.innerHTML = icon("heart-fill");
+  try {
+    await api.post("/api/net/want", { action: "like", title: t.title, artist: t.artist });
+    netWants.unshift({ action: "like", title: t.title, artist: t.artist, status: "pending" });
+    toast(`« ${t.title} » sera téléchargé dans tes titres likés`);
+  } catch (err) {
+    btn.classList.remove("on", "want");
+    btn.innerHTML = icon("heart");
+    toastError(err);
+  }
+}
+
+async function netMenu(e, i) {
+  const t = netTracks[i];
+  let pls = [];
+  try { pls = await api.get("/api/playlists"); } catch { /* tant pis : le menu reste utile */ }
+  openMenu([
+    { icon: "heart", label: "Ajouter aux titres likés", onClick: () => netWant("like", t) },
+    { icon: "download", label: "Télécharger dans la bibliothèque", onClick: () => netWant("download", t) },
+    ...(pls.length ? ["hr"] : []),
+    { icon: "plus", label: "Ajouter à une playlist", sub: () => pls.map((p) =>
+      ({ icon: "note", label: p.name, right: `${p.count}`, onClick: () => netWant("playlist", t, p.id, p.name) })) },
+  ], { x: e.clientX, y: e.clientY });
+}
+
+async function netWant(action, t, pid = null, pname = "") {
+  try {
+    await api.post("/api/net/want", { action, title: t.title, artist: t.artist, playlistId: pid });
+    netWants.unshift({ action, title: t.title, artist: t.artist, status: "pending" });
+    toast(action === "playlist" ? `« ${t.title} » sera téléchargé puis ajouté à « ${pname} »`
+      : action === "like" ? `« ${t.title} » va être téléchargé dans tes titres likés`
+      : `« ${t.title} » va être téléchargé`);
+    if (action === "like") {
+      $$(`.row.net[data-net="${netId(t)}"] [data-net-like]`).forEach((b) => {
+        b.classList.add("on", "want"); b.innerHTML = icon("heart-fill");
+      });
+    }
+  } catch (err) { toastError(err); }
+}
+
 function browseHtml(genres) {
-  const tiles = [
-    { name: "Titres likés", href: "#/liked", h: 255 },
-    { name: "Tous les titres", href: "#/tracks", h: 200 },
-    { name: "Albums", href: "#/library/albums", h: 330 },
-    { name: "Artistes", href: "#/library/artists", h: 25 },
-    ...genres.map((g) => ({ name: g.name, href: `#/genre/${enc(g.name)}`, h: hue(g.name), count: g.count, cover: g.cover })),
-  ];
+  // comme Spotify : la recherche explore les genres — la bibliothèque reste dans ses onglets
+  const tiles = genres.map((g) => ({ name: g.name, href: `#/genre/${enc(g.name)}`, h: hue(g.name), count: g.count, cover: g.cover }));
   return `<div class="sec-head"><h2>Parcourir tout</h2></div>
     <div class="genres">${tiles.map((t) => `<a class="genre" href="${t.href}" style="--h:${t.h}">${esc(t.name)}${t.count ? `<small>${plural(t.count, "titre", "titres")}</small>` : ""}${t.cover ? `<div class="g-cover">${coverImg(t.cover, 192)}</div>` : ""}</a>`).join("")}</div>`;
 }
@@ -170,7 +399,7 @@ function resultsHtml(r, q) {
   const nq = fold(q.trim());
   const startsWord = (name) => fold(name).split(/[\s\-_.,()']+/).some((w) => w.startsWith(nq)) || fold(name).startsWith(nq);
   if (!r.tracks.length && !r.albums.length && !r.artists.length && !r.playlists.length) {
-    return emptyState("search", `Aucun résultat pour « ${q} »`, "Vérifie l'orthographe ou essaie d'autres mots-clés.");
+    return `<div id="net"></div>`;  // le « aucun résultat » n'arrive qu'après la réponse du net (renderNet)
   }
   let top = null;
   const artist = r.artists.find((a) => startsWord(a.name)) || null;
@@ -190,6 +419,7 @@ function resultsHtml(r, q) {
       <div><div class="sec-head"><h2>Meilleur résultat</h2></div>${topHtml}</div>
       <div><div class="sec-head"><h2>Titres</h2></div>${trackList(r.tracks.slice(0, 4), { ctx, head: false, album: false, allIds: r.tracks.map((t) => t.id) })}</div>
     </div>` : ""}
+    <div id="net"></div>
     ${shelf("Artistes", r.artists.map(artistCard))}
     ${shelf("Albums", r.albums.map((a) => albumCard(a)))}
     ${shelf("Playlists", r.playlists.map(playlistCard))}
@@ -204,7 +434,7 @@ const LIB_SORTS = {
 };
 export async function library(el, [tab = "playlists"]) {
   if (!LIB_SORTS[tab]) tab = "playlists";
-  document.title = "Bibliothèque · Onde";
+  document.title = "Bibliothèque · Loom";
   page.setColor("#2a2540");
   const sortKey = `onde.sort.${tab}`;
   let sort = storage.get(sortKey, LIB_SORTS[tab][0][0]);
@@ -236,14 +466,39 @@ export async function library(el, [tab = "playlists"]) {
     }
     draw();
   };
+  // lignes façon Spotify : petite pochette, titre, sous-titre, bouton lecture au survol
+  const row = (href, cv, t1, t2, playKey = "", round = false) =>
+    `<div class="lib-row${round ? " round" : ""}">${cv}<a class="lr-body" href="${href}"><div class="t1 ell">${t1}</div><div class="t2 ell">${t2}</div></a>${
+      playKey ? `<button class="fab" data-play="${esc(playKey)}" aria-label="Lire">${icon("play")}</button>` : ""}</div>`;
+  const actionRow = (act, cv, t1, t2) =>
+    `<div class="lib-row">${cv}<button class="lr-body" data-act="${act}"><div class="t1 ell">${t1}</div><div class="t2 ell">${t2}</div></button></div>`;
   const draw = () => {
     const f = $("#lib-filter", el).value.trim().toLowerCase();
     const match = (s) => !f || s.toLowerCase().includes(f);
-    let cards;
-    if (tab === "albums") cards = items.filter((a) => match(`${a.name} ${a.artist}`)).map((a) => albumCard(a, a.single ? `Singles • ${esc(a.artist)}` : null));
-    else if (tab === "artists") cards = items.filter((a) => match(a.name)).map(artistCard);
-    else cards = [...(f ? [] : [likedCard(extra.liked), newPlaylistCard(), newSmartCard()]), ...items.filter((p) => match(p.name)).map(playlistCard), ...extra.smart.filter((p) => match(p.name)).map(smartCard)];
-    if (cards.length) mountGrid(body, cards);
+    const rows = [];
+    if (tab === "albums") {
+      for (const a of items.filter((a) => match(`${a.name} ${a.artist}`)))
+        rows.push(row(`#/album/${a.id}`, `<div class="lr-cv">${cover(a.cover, 96, a.name, "disc", a.name)}</div>`,
+          esc(a.name), `${a.single ? "Single" : "Album"} • ${esc(a.artist)}`, `album:${a.id}`));
+    } else if (tab === "artists") {
+      for (const a of items.filter((a) => match(a.name)))
+        rows.push(row(`#/artist/${enc(a.name)}`, `<div class="lr-cv">${cover(a.cover, 96, a.name, "user", a.name)}</div>`,
+          esc(a.name), "Artiste", `artist:${a.name}`, true));
+    } else {
+      if (!f) {
+        rows.push(row("#/liked", `<div class="lr-cv">${likedCover()}</div>`, "Titres likés", plural(extra.liked, "titre", "titres"), "liked"));
+        rows.push(actionRow("new-playlist", `<div class="lr-cv"><div class="ph" style="--h:250">${icon("plus")}</div></div>`, "Nouvelle playlist", "Crée ta sélection"));
+        rows.push(actionRow("new-smart", `<div class="lr-cv"><div class="ph" style="--h:200">${icon("sparkles")}</div></div>`, "Playlist intelligente", "Se remplit toute seule"));
+      }
+      for (const p of items.filter((p) => match(p.name)))
+        rows.push(row(`#/playlist/${p.id}`, `<div class="lr-cv">${playlistCover(p, 96)}</div>`, esc(p.name),
+          `Playlist • ${p.mine === false ? `De ${esc(p.ownerName)}` : p.members && p.members.length ? "Partagée" : plural(p.count, "titre", "titres")}`,
+          `playlist:${p.id}`));
+      for (const p of extra.smart.filter((p) => match(p.name)))
+        rows.push(row(`#/smart/${p.id}`, `<div class="lr-cv">${smartCover(p, 96)}</div>`, esc(p.name),
+          `Intelligente • ${plural(p.count, "titre", "titres")}`, `smart:${p.id}`));
+    }
+    if (rows.length) mountGrid(body, rows, 72, 96, "lib-list");
     else body.innerHTML = emptyState("", "Rien ici pour l'instant", tab === "playlists" ? "Crée ta première playlist." : "Importe de la musique pour remplir ta bibliothèque.");
   };
   $("#lib-sort", el).addEventListener("change", (e) => { sort = e.target.value; storage.set(sortKey, sort); load().catch(toastError); });
@@ -276,7 +531,7 @@ export async function album(el, [id]) {
   const a = await api.get(`/api/albums/${id}`);
   const key = `album:${a.id}`;
   const ctx = { key, label: a.single ? `Singles · ${a.artist}` : a.name, href: `#/album/${a.id}`, kind: "l'album" };
-  document.title = `${a.name} · ${a.artist} · Onde`;
+  document.title = `${a.name} · ${a.artist} · Loom`;
   page.setColor(a.color || DEFAULT_C);
   page.setTopTitle(a.name, key);
   const kind = a.single ? "Singles" : a.count <= 3 ? "Single" : a.count <= 6 && a.dur < 1800 ? "EP" : "Album";
@@ -338,19 +593,31 @@ async function shareWithProfiles(p) {
 // ---------------------------------------------------------------- artiste
 export async function artist(el, [raw]) {
   const name = decodeURIComponent(raw);
-  const d = await api.get(`/api/artists/${enc(name)}`);
+  let d = null;
+  try { d = await api.get(`/api/artists/${enc(name)}`); }
+  catch (err) {
+    if (/injoignable/i.test(err.message)) throw err;  // réseau : le routeur gère (réessaie puis affiche l'erreur)
+    return netArtist(el, name);  // pas (encore) dans la bibliothèque : page avec ses titres du net
+  }
   const key = `artist:${d.name}`;
   const ctx = { key, label: d.name, href: `#/artist/${enc(d.name)}`, kind: "l'artiste" };
-  document.title = `${d.name} · Onde`;
+  document.title = `${d.name} · Loom`;
   page.setColor(d.color || DEFAULT_C);
   page.setTopTitle(d.name, key);
   let expanded = false;
   const allIds = d.tracks.map((t) => t.id);
+  // Discographie façon Spotify : onglets Sorties populaires / Albums / Singles et EP.
+  const albums = d.albums.filter((a) => !a.single);
+  const singlesEp = d.albums.filter((a) => a.single);
+  const yearSub = (a) => (a.year ? `${a.year}` : "");
+  const card = (a) => albumCard(a, yearSub(a));
+  const disc = { all: d.albums.map(card), albums: albums.map(card), singles: singlesEp.map(card) };
+  const discTabs = [["all", "Sorties populaires"], ["albums", "Albums"], ["singles", "Singles et EP"]].filter(([k]) => disc[k].length);
   el.innerHTML = `
     ${hero({
-      kind: "Artiste", title: d.name, round: true, editable: isAdmin(),
+      kind: "Artiste", title: d.name, banner: true, metaTop: true,
       coverHtml: cover(d.cover, 384, d.name, "user", d.name),
-      meta: `<span>${plural(d.count, "titre", "titres")}</span>${d.plays ? `<span class="sep"></span><span>${plural(d.plays, "écoute", "écoutes")}</span>` : ""}`,
+      meta: `${d.plays ? `<span>${plural(d.plays, "écoute", "écoutes")}</span>` : ""}${d.count ? `${d.plays ? `<span class="sep"></span>` : ""}<span>${plural(d.count, "titre", "titres")}</span>` : ""}`,
     })}
     <div class="body">
       ${actionBar(key, `
@@ -359,12 +626,15 @@ export async function artist(el, [raw]) {
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
       <section class="section"><div class="sec-head"><h2>Populaires</h2></div><div id="pop"></div>
         ${d.tracks.length > 5 ? `<button class="btn ghost sm" id="more-pop" style="margin:8px 0 0 2px">Voir plus</button>` : ""}</section>
-      ${shelf("Discographie", d.albums.map((a) => albumCard(a, `${a.year || ""}${a.year ? " • " : ""}${a.single ? "Singles" : a.count <= 3 ? "Single" : "Album"}`)))}
-      ${shelf("Apparaît sur", d.appears.map((a) => albumCard(a)))}
+      ${discTabs.length ? `<section class="section">
+        <div class="sec-head"><h2>Discographie</h2><div class="disc-tabs">${discTabs.map(([k, l]) => `<button class="chip${k === "all" ? " on" : ""}" data-disc="${k}">${l}</button>`).join("")}</div></div>
+        <div class="shelf" id="disc">${disc.all.join("")}</div>
+      </section>` : ""}
+      ${d.appears.length ? shelf("Apparaît sur", d.appears.map((a) => albumCard(a))) : ""}
     </div>`;
   const pop = $("#pop", el);
   const drawPop = () => {
-    pop.innerHTML = trackList(d.tracks.slice(0, expanded ? 30 : 5), { ctx, head: false, numbered: false, allIds, album: true });
+    pop.innerHTML = trackList(expanded ? d.tracks : d.tracks.slice(0, 5), { ctx, head: false, numbered: false, allIds, album: false, plays: true });
   };
   drawPop();
   $("#more-pop", el)?.addEventListener("click", (e) => {
@@ -372,6 +642,16 @@ export async function artist(el, [raw]) {
     e.target.textContent = expanded ? "Voir moins" : "Voir plus";
     drawPop();
     flushLists(pop);
+  });
+  el.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-disc]");
+    if (!chip) return;
+    const box = $("#disc", el);
+    if (!box) return;
+    $$(".disc-tabs .chip", el).forEach((c) => c.classList.toggle("on", c === chip));
+    const k = chip.dataset.disc;
+    box.innerHTML = [...disc[k], ...(k === "all" ? (d.netDisc || []) : k === "albums" ? (d.netDiscAlbums || []) : (d.netDiscSingles || []))].join("");
+    flushLists(box);
   });
   const openPhoto = () => coverDialog({ kind: "artist", id: d.name, query: d.name, title: `Photo de ${d.name}` });
   el.addEventListener("click", async (e) => {
@@ -404,14 +684,189 @@ export async function artist(el, [raw]) {
       ], { anchor: btn });
     }
   });
+  // le fichier Deezer arrive en fond : fans, albums/EP/singles manquants et artistes liés
+  const ficheP = api.get(`/api/meta/artist?q=${enc(name)}`).catch(() => null);
+  const netMetaP = api.get(`/api/meta/search?q=${enc(name)}`).catch(() => null);
+  Promise.all([ficheP, netMetaP]).then(([fiche, meta]) => {
+    if (!el.isConnected) return;
+    const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (fiche?.fans) {
+      const hm = $(".hero .hero-meta", el);
+      if (hm) hm.insertAdjacentHTML("afterbegin", `<span>${fmtNum(fiche.fans)} fans</span><span class="sep"></span>`);
+    }
+    const localNames = new Set(d.albums.map((a) => fold(a.name)));
+    const fresh = (fiche?.albums || []).filter((a) => a.title && !localNames.has(fold(a.title)));
+    if (fresh.length) {
+      d.netDisc = fresh.map((a) => netAlbumCard(a, d.name));
+      d.netDiscAlbums = fresh.filter((a) => a.kind === "album").map((a) => netAlbumCard(a, d.name));
+      d.netDiscSingles = fresh.filter((a) => a.kind !== "album").map((a) => netAlbumCard(a, d.name));
+      const box = $("#disc", el);
+      if (!box) {
+        $(".body", el).insertAdjacentHTML("afterbegin", `<section class="section">
+          <div class="sec-head"><h2>Discographie</h2><div class="disc-tabs">
+            <button class="chip on" data-disc="all">Sorties populaires</button>
+            <button class="chip" data-disc="albums">Albums</button>
+            <button class="chip" data-disc="singles">Singles et EP</button></div></div>
+          <div class="shelf" id="disc">${d.netDisc.join("")}</div></section>`);
+      } else {
+        box.insertAdjacentHTML("beforeend", d.netDisc.join(""));
+      }
+    }
+    const linked = (meta?.artists || []).filter((a) => a.name && fold(a.name) !== fold(d.name)).slice(0, 8);
+    if (linked.length) el.insertAdjacentHTML("beforeend", shelf("Les fans aiment aussi", linked.map(netArtistCard)));
+  });
+}
+
+// Page d'un artiste absent de la bibliothèque : mêmes codes que Spotify (photo pleine largeur,
+// populaires, discographie Albums / Singles et EP, fans, Suivre), avec ses titres du net jouables
+// en direct et likables.
+// Carte d'un album du net : le clic ouvre une vraie page album (pochette, année, tracklist jouable)
+const netAlbumCard = (a, artistName = "") => `<div class="card">
+  <div class="cv">${a.cover ? coverImg(a.cover, 384, a.title) : cover(null, 384, a.title, "note")}</div>
+  <a class="card-link" href="#/net-album/${enc(a.artist || artistName || "")}/${enc(a.title)}"><div class="c1 ell">${esc(a.title)}</div></a>
+  <div class="c2">${esc([a.year, a.label].filter(Boolean).join(" · "))}</div>
+</div>`;
+
+async function netArtist(el, name) {
+  netCtx = null;
+  const key = `artist:${name}`;
+  document.title = `${name} · Loom`;
+  page.setColor(DEFAULT_C);
+  page.setTopTitle(name, key);
+  const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const metaP = api.get(`/api/meta/search?q=${enc(name)}`).catch(() => null);
+  const wantsP = api.get("/api/net/wants").catch(() => []);
+  const ficheP = api.get(`/api/meta/artist?q=${enc(name)}`).catch(() => ({}));
+  const followsP = canImport() ? api.get("/api/follows").catch(() => ({ artists: [] })) : Promise.resolve({ artists: [] });
+  const [meta, wants, fiche, follows] = await Promise.all([metaP, wantsP, ficheP, followsP]);
+  netWants = Array.isArray(wants) ? wants : [];
+  const seen = new Set();
+  const topTracks = Array.isArray(fiche?.tracks) ? fiche.tracks : [];
+  netTracks = (topTracks.length ? topTracks : (meta?.results || [])).filter((t) => t.title && t.artist
+    && !seen.has(`${fold(t.title)}|${fold(t.artist)}`) && seen.add(`${fold(t.title)}|${fold(t.artist)}`));
+  netArtists = [];
+  for (const a of (meta?.artists || []))
+    if (a.name && !netArtists.some((b) => fold(b.name) === fold(a.name))) netArtists.push(a);
+  netArtists = netArtists.slice(0, 8);
+  const art = fiche?.picture ? { cover: fiche.picture } : (netArtists.find((a) => fold(a.name) === fold(name)) || null);
+  const fans = fiche?.fans || art?.fans || 0;
+  const following = (follows.artists || []).some((a) => fold(a.name || a) === fold(name));
+  const albums = (fiche?.albums || []).map((a) => ({ ...a, label: a.kind === "ep" ? "EP" : a.kind === "single" ? "Single" : "Album" }));
+  const disc = {
+    all: albums,
+    albums: albums.filter((a) => a.kind === "album"),
+    singles: albums.filter((a) => a.kind !== "album"),
+  };
+  const discTabs = [["all", "Sorties populaires"], ["albums", "Albums"], ["singles", "Singles et EP"]].filter(([k]) => disc[k].length);
+  el.innerHTML = `
+    ${hero({
+      kind: "Artiste", title: name, banner: true, metaTop: true,
+      coverHtml: art?.cover ? cover(art.cover, 384, name, "user", name) : cover(null, 384, name, "user", name),
+      meta: `${fans ? `<span>${fmtNum(fans)} fans</span><span class="sep"></span>` : ""}<span>sur le net · les likes seront téléchargés</span>`,
+    })}
+    <div class="body">
+      <div class="actions">
+        <button class="play-btn accent xl" id="net-play" aria-label="Lecture">${icon("play")}</button>
+        ${canImport() ? `<button class="btn sm${following ? " on" : ""}" id="net-follow" title="Ses nouveautés seront téléchargées toutes seules">${following ? `${icon("check", "sm")} Suivi` : `${icon("plus", "sm")} Suivre`}</button>` : ""}
+      </div>
+      <section class="section"><div class="sec-head"><h2>Populaires</h2></div><div id="pop"></div>
+        ${netTracks.length > 5 ? `<button class="btn ghost sm" id="more-pop" style="margin:8px 0 0 2px">Voir plus</button>` : ""}</section>
+      ${discTabs.length ? `<section class="section">
+        <div class="sec-head"><h2>Discographie</h2><div class="disc-tabs">${discTabs.map(([k, l]) => `<button class="chip${k === "all" ? " on" : ""}" data-disc="${k}">${l}</button>`).join("")}</div></div>
+        <div class="shelf" id="disc">${disc.all.map((a) => netAlbumCard(a, name)).join("")}</div>
+      </section>` : ""}
+      ${netArtists.length ? shelf("Les fans aiment aussi", netArtists.map(netArtistCard)) : ""}
+    </div>`;
+  let expanded = false;
+  const pop = $("#pop", el);
+  const drawPop = () => {
+    pop.innerHTML = netTracks.length
+      ? `<div class="tl no-album no-added">${(expanded ? netTracks : netTracks.slice(0, 5)).map(netRow).join("")}</div>`
+      : emptyState("search", "Aucun titre trouvé sur le net", "Vérifie l'orthographe du nom de l'artiste.");
+  };
+  drawPop();
+  $("#more-pop", el)?.addEventListener("click", (e) => {
+    expanded = !expanded;
+    e.target.textContent = expanded ? "Voir moins" : "Voir plus";
+    drawPop();
+  });
+  const discBox = $("#disc", el);
+  if (discBox) el.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-disc]");
+    if (!chip) return;
+    $$(".disc-tabs .chip", el).forEach((c) => c.classList.toggle("on", c === chip));
+    discBox.innerHTML = disc[chip.dataset.disc].map((a) => netAlbumCard(a, name)).join("");
+  });
+  $("#net-play", el)?.addEventListener("click", () => { if (netTracks.length) playNet(0); });
+  $("#net-follow", el)?.addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    const on = b.classList.contains("on");
+    try {
+      await (on ? api.del(`/api/follows/${enc(name)}`) : api.put(`/api/follows/${enc(name)}`));
+      b.classList.toggle("on", !on);
+      b.innerHTML = !on ? `${icon("check", "sm")} Suivi` : `${icon("plus", "sm")} Suivre`;
+      toast(!on ? `Tu suis ${name} : ses nouveautés arriveront toutes seules` : `Tu ne suis plus ${name}`);
+    } catch (err) { toastError(err); }
+  });
+  bindNetRows(el);
+}
+
+// Page d'un album du net (cliqué dans la discographie d'un artiste absent de la bibliothèque) :
+// pochette, année, label et tracklist jouable en direct, likable et téléchargeable titre par titre.
+export async function netAlbum(el, [artistEnc, titleEnc]) {
+  const artist = decodeURIComponent(artistEnc || "");
+  const title = decodeURIComponent(titleEnc || "");
+  document.title = `${title} · Loom`;
+  page.setColor(DEFAULT_C);
+  page.setTopTitle(title, `net-album:${artist}:${title}`);
+  const [album, wants] = await Promise.all([
+    api.get(`/api/meta/album?artist=${enc(artist)}&title=${enc(title)}`).catch(() => null),
+    api.get("/api/net/wants").catch(() => []),
+  ]);
+  netWants = Array.isArray(wants) ? wants : [];
+  if (!album?.name) {
+    el.innerHTML = `<div class="body">${emptyState("search", "Album introuvable", "Impossible de retrouver cet album sur le net — réessaie depuis la page de l'artiste.")}</div>`;
+    return;
+  }
+  netTracks = album.tracks || [];
+  netCtx = { key: `net-album:${artist}:${title}`, label: album.name, kind: "l'album du net" };
+  const kindLabel = album.kind === "ep" ? "EP" : album.kind === "single" ? "Single" : "Album";
+  el.innerHTML = `
+    ${hero({
+      kind: kindLabel, title: album.name, banner: true, metaTop: true,
+      coverHtml: album.cover ? coverImg(album.cover, 384, album.name) : cover(null, 384, album.name, "note"),
+      meta: `<span>${esc(album.artist || artist)}</span>${album.year ? `<span class="sep"></span><span>${esc(album.year)}</span>` : ""}${album.label ? `<span class="sep"></span><span class="muted">${esc(album.label)}</span>` : ""}${netTracks.length ? `<span class="sep"></span><span>${plural(netTracks.length, "titre", "titres")}</span>` : ""}`,
+    })}
+    <div class="body">
+      <div class="actions">
+        <button class="play-btn accent xl" id="net-play" aria-label="Lecture"${netTracks.length ? "" : " disabled"}>${icon("play")}</button>
+        ${canImport() && netTracks.length ? `<button class="btn sm" id="net-dl" title="Télécharger tous les titres de l'album dans la bibliothèque">${icon("download", "sm")} Télécharger l'album</button>` : ""}
+      </div>
+      <section class="section">${netTracks.length
+        ? `<div class="tl no-album no-added">${netTracks.map(netRow).join("")}</div>`
+        : emptyState("search", "Aucun titre", "La tracklist de cet album n'a pas pu être récupérée.")}</section>
+    </div>`;
+  $("#net-play", el)?.addEventListener("click", () => { if (netTracks.length) playNet(0); });
+  $("#net-dl", el)?.addEventListener("click", async () => {
+    toast(`« ${album.name} » va être téléchargé (${plural(netTracks.length, "titre", "titres")})`);
+    for (const t of netTracks) {
+      try { await api.post("/api/net/want", { action: "download", title: t.title, artist: t.artist }); }
+      catch { /* on continue avec les titres suivants */ }
+    }
+  });
+  bindNetRows(el);
 }
 
 // ---------------------------------------------------------------- playlist
 export async function playlist(el, [id]) {
   const p = await api.get(`/api/playlists/${id}`);
   const key = `playlist:${p.id}`;
+  const revKey = `onde.rev2.playlist:${p.id}`;
+  const rev = storage.get(revKey, true) !== false; // par défaut : dernier ajouté en haut
+  if (rev) reversedKeys.add(key); else reversedKeys.delete(key);
+  const shown = rev ? [...p.tracks].reverse() : p.tracks;
   const ctx = { key, label: p.name, href: `#/playlist/${p.id}`, kind: "la playlist" };
-  document.title = `${p.name} · Onde`;
+  document.title = `${p.name} · Loom`;
   page.setColor(p.color || "#4a3b8a");
   page.setTopTitle(p.name, key);
   el.innerHTML = `
@@ -423,17 +878,18 @@ export async function playlist(el, [id]) {
     })}
     <div class="body">
       ${actionBar(key, `
+        ${p.count > 1 ? `<button class="icon-btn sm${rev ? " on" : ""}" data-act="rev" aria-label="Inverser l'ordre" title="${rev ? "Du dernier ajouté au premier" : "Du premier ajouté au dernier"} · cliquer pour inverser">${icon("swap")}</button>` : ""}
         ${p.count && !offline.supported ? `<button class="icon-btn sm" data-act="dl" aria-label="Télécharger" title="Télécharger la playlist (.zip)">${icon("download-circle")}</button>` : ""}
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
       ${p.tracks.length > 8 ? filterBox() : ""}
-      <div id="pl-tracks">${trackList(p.tracks, { ctx, added: true, sortable: true, playlistId: p.id })}</div>
+      <div id="pl-tracks">${trackList(shown, { ctx, added: true, sortable: true, playlistId: p.id })}</div>
       <section class="section" style="margin-top:32px">
         <div class="sec-head"><h2>${p.count ? "Ajouter des titres" : "Trouvons quelque chose pour ta playlist"}</h2></div>
         <label class="search-box" style="margin-bottom:12px">${icon("search")}<input id="pl-add" placeholder="Chercher des titres ou des albums" autocomplete="off"></label>
         <div id="pl-add-res"></div>
       </section>
     </div>`;
-  bindFilter(el, p.tracks);
+  bindFilter(el, shown);
   const tl = $("#pl-tracks .tl", el);
   if (tl) {
     makeSortable(tl, {
@@ -456,6 +912,7 @@ export async function playlist(el, [id]) {
   el.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-act]");
     const act = btn?.dataset.act;
+    if (act === "rev") { storage.set(revKey, !rev); page.refresh(); }
     if (act === "edit-pl") editPlaylist(p);
     if (act === "edit-cover") {
       if (p.cover) openMenu([
@@ -524,25 +981,32 @@ export async function playlist(el, [id]) {
 // ---------------------------------------------------------------- titres likés
 export async function liked(el) {
   const tracks = await api.get("/api/liked");
+  const revKey = "onde.rev2.liked";
+  const rev = !!storage.get(revKey, false);
+  if (rev) reversedKeys.add("liked"); else reversedKeys.delete("liked");
+  const shown = rev ? [...tracks].reverse() : tracks;
   const ctx = { key: "liked", label: "Titres likés", href: "#/liked", kind: "la playlist" };
-  document.title = "Titres likés · Onde";
+  document.title = "Titres likés · Loom";
   page.setColor("#4b2fd8");
   page.setTopTitle("Titres likés", "liked");
   const dur = tracks.reduce((s, t) => s + (t.dur || 0), 0);
   el.innerHTML = `
     ${hero({ kind: "Playlist", title: "Titres likés", coverHtml: likedCover(), meta: `<span>${plural(tracks.length, "titre", "titres")}</span>${dur ? `<span class="sep"></span><span class="muted">${fmtLong(dur)}</span>` : ""}` })}
     <div class="body">
-      ${tracks.length ? actionBar("liked") : ""}
+      ${tracks.length > 1 ? actionBar("liked", `<button class="icon-btn sm${rev ? " on" : ""}" data-act="rev" aria-label="Inverser l'ordre" title="Inverser l'ordre (du dernier au premier)">${icon("swap")}</button>`) : ""}
       ${tracks.length > 8 ? filterBox() : ""}
-      ${trackList(tracks, { ctx, added: false, empty: emptyState("heart", "Les titres que tu aimes s'affichent ici", "Clique sur le cœur à côté d'un titre pour l'ajouter.", `<a class="btn white" href="#/search">Trouver des titres</a>`) })}
+      ${trackList(shown, { ctx, added: false, empty: emptyState("heart", "Les titres que tu aimes s'affichent ici", "Clique sur le cœur à côté d'un titre pour l'ajouter.", `<a class="btn white" href="#/search">Trouver des titres</a>`) })}
     </div>`;
-  bindFilter(el, tracks);
+  bindFilter(el, shown);
+  el.addEventListener("click", (e) => {
+    if (e.target.closest('[data-act="rev"]')) { storage.set(revKey, !rev); page.refresh(); }
+  });
 }
 
 // ---------------------------------------------------------------- tous les titres
 const TRACK_SORTS = [["added", "Ajoutés récemment"], ["title", "Titre"], ["artist", "Artiste"], ["album", "Album"], ["plays", "Les plus écoutés"], ["duration", "Durée"]];
 export async function tracks(el) {
-  document.title = "Tous les titres · Onde";
+  document.title = "Tous les titres · Loom";
   page.setColor("#23313f");
   let sort = storage.get("onde.sort.tracks", "added");
   el.innerHTML = `<div class="page">
@@ -575,7 +1039,7 @@ export async function genre(el, [raw]) {
   const name = decodeURIComponent(raw);
   const g = await api.get(`/api/genres/${enc(name)}`);
   const key = `genre:${g.name}`;
-  document.title = `${g.name} · Onde`;
+  document.title = `${g.name} · Loom`;
   page.setColor(`hsl(${hue(g.name)} 50% 38%)`);
   page.setTopTitle(g.name, key);
   const dur = g.tracks.reduce((s, t) => s + (t.dur || 0), 0);
@@ -586,7 +1050,7 @@ export async function genre(el, [raw]) {
 
 // ---------------------------------------------------------------- import
 export async function importView(el) {
-  document.title = "Importer · Onde";
+  document.title = "Importer · Loom";
   page.setColor("#2d2552");
   return renderImport(el, page.info);
 }

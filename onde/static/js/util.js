@@ -41,6 +41,7 @@ export function fmtRel(ts) {
   return dtf.format(new Date(ts * 1000));
 }
 export const plural = (n, one, many) => `${n.toLocaleString("fr")} ${n > 1 ? many : one}`;
+export const fmtNum = (n) => (n >= 1000000 ? `${(n / 1e6).toLocaleString("fr", { maximumFractionDigits: 1 })} M` : n >= 1000 ? `${Math.round(n / 1000).toLocaleString("fr")} k` : (n || 0).toLocaleString("fr"));
 
 export function hue(str) {
   let h = 0;
@@ -50,7 +51,8 @@ export function hue(str) {
 
 // --- pochettes -----------------------------------------------------------
 const SIZES = [96, 192, 384, 768, 1000];
-export const coverUrl = (id, size = 384) => (id ? `/api/cover/${id}/${size}` : "");
+// une URL http passée comme pochette (titre du net) est utilisée telle quelle
+export const coverUrl = (id, size = 384) => (!id ? "" : /^https?:/.test(id) ? id : `/api/cover/${id}/${size}`);
 // pochettes gardées sur l'appareil (écoute hors connexion) : (id, taille) -> URL locale ou null
 let localCover = () => null;
 let offlineNow = () => false;

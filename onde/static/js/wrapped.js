@@ -23,7 +23,7 @@ function bars(months, best) {
 /** Les diapositives du bilan (chaque entrée : html + classe de couleur). */
 export function buildSlides(d) {
   const slides = [];
-  slides.push({ tone: "t1", html: `<p class="wr-kicker">Onde</p><h2 class="wr-big">Ton année<br>${d.year}</h2>
+  slides.push({ tone: "t1", html: `<p class="wr-kicker">Loom</p><h2 class="wr-big">Ton année<br>${d.year}</h2>
     <p class="wr-sub">Voici ce que tu as écouté. Touche l'écran pour avancer.</p>` });
   const h = hours(d.seconds);
   slides.push({ tone: "t2", html: `<p class="wr-kicker">Tu as écouté</p>
@@ -66,7 +66,7 @@ export function buildSlides(d) {
 }
 
 export async function wrappedView(el, params, page) {
-  document.title = "Ton année · Onde";
+  document.title = "Ton année · Loom";
   page.setColor("#2b2356");
   const wanted = parseInt(params?.[0], 10) || 0;
   const d = await api.get(`/api/wrapped${wanted ? `?year=${wanted}` : ""}`);

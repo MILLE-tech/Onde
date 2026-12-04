@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Onde — playlist partagée</title><meta name="theme-color" content="#08080b"><link rel="icon" href="/static/icons/icon-192.png">
+<title>Loom — playlist partagée</title><meta name="theme-color" content="#08080b"><link rel="icon" href="/static/icons/icon-192.png">
 <meta name="robots" content="noindex">
 <style>
-:root{color-scheme:dark;--a:#a48bff}*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#ff7a6e}*{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:radial-gradient(900px 500px at 10% -10%,#3a2a78 0%,transparent 60%),#08080b;color:#f4f4f6;
 font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(14px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom))}
 main{max-width:720px;margin:0 auto;display:grid;gap:16px}
@@ -14,7 +14,7 @@ main{max-width:720px;margin:0 auto;display:grid;gap:16px}
 .lbl{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#a3a3ad;margin:0}
 .muted{color:#a3a3ad;font-size:14px;margin:0}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-button{border:0;border-radius:999px;padding:11px 18px;background:var(--a);color:#120d22;font:inherit;font-weight:700;cursor:pointer}
+button{border:0;border-radius:999px;padding:11px 18px;background:var(--a);color:#2a0c08;font:inherit;font-weight:700;cursor:pointer}
 button.ghost{background:#24232c;color:#f4f4f6}
 .card{background:#131318;border:1px solid #23232b;border-radius:16px;padding:6px}
 .row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;cursor:pointer;width:100%;background:none;color:inherit;text-align:left;font-weight:400}
@@ -37,7 +37,7 @@ padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:none}
   <div class="bar"><button id="playall">▶ Tout écouter</button><button class="ghost" id="shuffle">🔀 Aléatoire</button></div>
   <p class="muted" id="desc" hidden></p>
   <div class="card" id="list"></div>
-  <p class="foot">Écoute seule · partagé depuis Onde</p>
+  <p class="foot">Écoute seule · partagé depuis Loom</p>
 </main>
 <div class="player" id="player"><div class="pin"><div class="ph" id="pcv"></div><div class="t"><b id="pt"></b><span id="pa"></span></div>
   <div class="ctl"><button class="ghost" id="prev" aria-label="Précédent">⏮</button><button id="pp" aria-label="Lecture/pause">⏸</button><button class="ghost" id="next" aria-label="Suivant">⏭</button></div></div>
@@ -95,7 +95,7 @@ padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:none}
   fetch(`/api/share/${token}`).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.detail || "Lien coupé"); return d; })
     .then((v) => {
       tracks = v.tracks;
-      document.title = `${v.name} · Onde`;
+      document.title = `${v.name} · Loom`;
       $("#name").textContent = v.name;
       const min = Math.round(v.duration / 60);
       $("#sub").textContent = `Par ${v.owner} · ${tracks.length} titre${tracks.length > 1 ? "s" : ""} · ${min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`}`;

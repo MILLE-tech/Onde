@@ -1,9 +1,9 @@
-// Onde — point d'entrée : routeur, lecteur, barre latérale, raccourcis.
+// Loom — point d'entrée : routeur, lecteur, barre latérale, raccourcis.
 import { dev } from "./devhooks.js"; // en premier : la console (F7) note tout dès le chargement
 import { api, bus, trackCache, contextTracks, toggleLike, bindPageOwner, hasCachedPages, keptPage } from "./api.js";
 import { $, $$, esc, enc, icon, fmtTime, cover, likedCover, isMobile, storage } from "./util.js";
 import { setMe, ensureTerms } from "./profiles.js";
-import { bindResume, offerResume } from "./resume.js";
+import { bindResume } from "./resume.js";
 import { bindJam, jamActive, onJam, openJam } from "./jam.js";
 import { Player, SILENT_SRC } from "./player.js";
 import { bindPlayerState, lists, artistLinks, playlistCover, emptyState, flushLists, refreshOffline } from "./components.js";
@@ -13,7 +13,7 @@ import { offline, autoOffline } from "./offline.js";
 import { startPrefetch } from "./prefetch.js";
 import { bindDownloads, downloadsView, offlineNotice, hrefOf } from "./downloads.js";
 import { bindSmart, smartView, openSmartEditor, smartCover } from "./smart.js";
-import { bindViews, home, search, library, album, artist, playlist, liked, tracks, genre, importView } from "./views.js";
+import { bindViews, home, search, library, album, artist, netAlbum, playlist, liked, tracks, genre, importView, jamView } from "./views.js";
 import { bindViews2, stats, wrapped, settingsView } from "./views2.js";
 import { asksView } from "./asks.js";
 import { showWhatsNew } from "./whatsnew.js";
@@ -23,6 +23,7 @@ import { bindSelection, handleRowClick, selecting, clear as clearSelection, star
 import { enqueue, filesFromDrop } from "./upload.js";
 import { bindSync } from "./sync.js";
 import { bindAndroid } from "./android.js";
+import { applyTheme } from "./theme.js";
 
 const main = $("#main");
 const view = $("#view");
@@ -37,6 +38,7 @@ let info = null;
 const cast = { airplay: false, airplayOn: false, remote: false, remoteOn: false };
 
 bindPlayerState(() => player.currentId, () => player.paused);
+applyTheme(); // Corail nuit : couleur d'accent + mode sombre/clair/auto (choisis dans Réglages)
 
 // Pochettes : elles apparaissent en fondu quand elles sont chargées (au lieu de sauter d'un coup)
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ld"); }, true);
@@ -47,8 +49,10 @@ const routes = [
   [/^\/?$/, home, "home"],
   [/^\/search(?:\/(.*))?$/, search, "search"],
   [/^\/library(?:\/(\w+))?$/, library, "library"],
+  [/^\/jam$/, jamView, "jam"],
   [/^\/album\/(\d+)$/, album, "album"],
   [/^\/artist\/(.+)$/, artist, "artist"],
+  [/^\/net-album\/(.+)\/(.+)$/, netAlbum, "net-album"],
   [/^\/playlist\/(\d+)$/, playlist, "playlist"],
   [/^\/liked$/, liked, "liked"],
   [/^\/tracks$/, tracks, "tracks"],
@@ -79,7 +83,7 @@ const scrolls = new Map();
 let cleanup = null;
 let currentRoute = "home";
 let renderSeq = 0;
-let pageTitle = "Onde";
+let pageTitle = "Loom";
 const lastRender = { offline: false, failed: false }; // comment la page affichée a été faite
 let topTitleKey = null;
 
@@ -127,7 +131,7 @@ const router = {
       else el.innerHTML = `<div class="page">${emptyState("close", "Oups…", esc(e.message), `<button class="btn white" onclick="location.reload()">Réessayer</button>`)}</div>`;
     }
     // (barre du haut et contenu changent ENSEMBLE : avant, la barre bougeait pendant le chargement, puis la page sautait)
-    document.body.classList.toggle("deep", !["home", "search", "library", "import", "stats", "downloads", "asks", "dashboard"].includes(name));
+    document.body.classList.toggle("deep", !["home", "search", "library", "jam", "import", "stats", "downloads", "asks", "dashboard"].includes(name));
     view.replaceChildren(el);
     el.classList.add("page-in");
     lastRender.offline = offline.active;
@@ -135,6 +139,10 @@ const router = {
     flushLists(el);
     const af = el.querySelector("[data-autofocus]");
     if (af && matchMedia("(hover: hover)").matches) af.focus({ preventScroll: true });
+    if (searchTap) {
+      searchTap = false;
+      if (name === "search") el.querySelector("#q")?.focus({ preventScroll: true });
+    }
     pageTitle = document.title;
     if (!player.paused && player.current) document.title = `${player.current.title} • ${player.current.artist}`;
     markPlaying();
@@ -150,6 +158,19 @@ addEventListener("hashchange", () => {
   if (!np.hidden) closeNP();
   router.go();
 });
+// Loupe du tabbar : un clic (re)donne le focus au champ de recherche, comme Spotify — clavier
+// ouvert même si la page vient d'être rendue (le focus auto reste réservé à la souris).
+let searchTap = false;
+addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-nav='search']");
+  if (!a) return;
+  if (location.hash === "#/search") {
+    const q = $("#q");
+    if (q) { q.focus({ preventScroll: true }); q.select?.(); }
+  } else {
+    searchTap = true;
+  }
+}, true);
 
 function setColor(c) { main.style.setProperty("--c", c); }
 function setTopTitle(title, key = null) {
@@ -289,12 +310,26 @@ document.addEventListener("click", async (e) => {
       case "back": if (navStack.length > 1) history.back(); else location.hash = "#/"; break;
       case "forward": history.forward(); break;
       case "shuffle": player.toggleShuffle(); break;
+      case "lib-search": {
+        const q = $("#lib-q");
+        if (!q) break;
+        q.hidden = !q.hidden;
+        if (!q.hidden) q.focus();
+        else { q.value = ""; applyLibFilter(); }
+        break;
+      }
+      case "lib-sort":
+        libSort = libSort === "az" ? "recent" : "az";
+        storage.set("onde.libsort", libSort);
+        renderSidebar();
+        break;
       default: break;
     }
   }
   const libf = t.closest("[data-libf]");
   if (libf) { libFilter = libf.dataset.libf; storage.set("onde.libf", libFilter); renderSidebar(); }
 });
+$("#lib-q")?.addEventListener("input", applyLibFilter);
 function cardKeyOf(el) {
   const card = el.closest(".card, .qt");
   if (!card) return null;
@@ -390,8 +425,30 @@ function renderLike() {
 }
 function markPlaying() {
   const id = player.currentId;
+  const key = player.source?.key;
   $$(".row.playing").forEach((r) => { if (+r.dataset.tid !== id) r.classList.remove("playing"); });
   if (id != null) $$(`.row[data-tid="${id}"]`).forEach((r) => r.classList.add("playing"));
+  // pastille équaliseur sur les tuiles/pochettes du contexte en cours (comme Spotify)
+  $$(".qt, .card").forEach((c) => {
+    const fab = c.querySelector(".fab[data-play]");
+    const on = !!key && !!fab && fab.dataset.play === key; // (en pause : badge figé, l'anim repart à la reprise)
+    c.classList.toggle("playing", on);
+    const holder = c.querySelector(".cv, .qt-cover");
+    if (!holder) return;
+    const eq = holder.querySelector(".cv-eq");
+    if (on && !eq) holder.insertAdjacentHTML("beforeend", `<span class="cv-eq eq"><i></i><i></i><i></i></span>`);
+    if (!on && eq) eq.remove();
+  });
+  // pastille équaliseur sur la ligne de la bibliothèque en cours de lecture
+  $$(".lib-item").forEach((a) => {
+    const on = !!key && a.dataset.playkey === key;
+    a.classList.toggle("playing", on);
+    const holder = a.querySelector(".li-cover");
+    if (!holder) return;
+    const eq = holder.querySelector(".cv-eq");
+    if (on && !eq) holder.insertAdjacentHTML("beforeend", `<span class="cv-eq eq"><i></i><i></i><i></i></span>`);
+    if (!on && eq) eq.remove();
+  });
   $$(".eq").forEach((e) => e.classList.toggle("paused", player.paused));
 }
 function renderState() {
@@ -408,6 +465,7 @@ function renderState() {
     if (b.dataset.icon !== want) { b.innerHTML = icon(want); b.dataset.icon = want; }
   });
   $$(".p-shuffle").forEach((b) => b.classList.toggle("on", player.shuffle));
+  $$(".p-smart").forEach((b) => b.classList.toggle("on", player.smart));
   $$(".p-repeat").forEach((b) => {
     b.classList.toggle("on", player.repeat !== "off");
     b.innerHTML = icon(player.repeat === "one" ? "repeat-one" : "repeat");
@@ -475,6 +533,7 @@ $$(".p-play").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagat
 $$(".p-next").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.next(); }));
 $$(".p-prev").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.prev(); }));
 $$(".p-shuffle").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleShuffle(); }));
+$$(".p-smart").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleSmart(); }));
 $$(".p-repeat").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.cycleRepeat(); }));
 $$(".p-like").forEach((b) => b.addEventListener("click", async (e) => {
   e.stopPropagation();
@@ -513,7 +572,7 @@ function deviceMenu(anchor) {
       onClick: () => a.remote.prompt().catch((err) => {
         if (err.name === "NotAllowedError" || err.name === "AbortError") return; // fenêtre fermée
         toast(a.currentSrc.startsWith("blob:") ? "Un titre téléchargé sur l'appareil ne peut pas être envoyé au Chromecast."
-          : location.protocol === "https:" ? "Le Chromecast ne peut pas lire depuis Onde en HTTPS (certificat privé) : désactive le HTTPS pour l'utiliser."
+          : location.protocol === "https:" ? "Le Chromecast ne peut pas lire depuis Loom en HTTPS (certificat privé) : désactive le HTTPS pour l'utiliser."
           : "Aucun appareil Chromecast compatible trouvé sur le Wi-Fi.", { error: true });
       }),
     }] : []),
@@ -600,8 +659,9 @@ function queueRow(id, qi, cur = false) {
   if (!t) {  // (titre pas encore connu, ex. hors connexion : une ligne quand même, sinon les positions du glisser-déposer se décalent)
     return `<div class="row" data-qi="${qi}"><div class="c-title"><div class="tt"><div class="t1 dim">Titre non chargé</div></div></div>${cur ? "<div></div><div></div>" : `<button class="icon-btn c-rm" data-qrm="${qi}" aria-label="Retirer">${icon("close", "sm")}</button><div class="grip">${icon("grip", "sm")}</div>`}</div>`;
   }
+  const sug = !cur && player.sugIds?.has(id);
   return `<div class="row${cur ? " playing" : ""}" data-qi="${qi}">
-    <div class="c-title"><div class="rc">${cover(t.cover, 96, t.album)}</div><div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2">${artistLinks(t)}</div></div></div>
+    <div class="c-title"><div class="rc">${cover(t.cover, 96, t.album)}</div><div class="tt"><div class="t1">${esc(t.title)}</div><div class="t2">${artistLinks(t)}</div>${sug ? `<div class="t2 sug">${icon("sparkles", "sm")} suggestion Smart Shuffle</div>` : ""}</div></div>
     ${cur ? "<div></div><div></div>" : `<button class="icon-btn c-rm" data-qrm="${qi}" aria-label="Retirer">${icon("close", "sm")}</button><div class="grip">${icon("grip", "sm")}</div>`}
   </div>`;
 }
@@ -628,7 +688,6 @@ function toggleQueue() {
   queuePanel.hidden = !queuePanel.hidden;
   $$(".p-queue, .np-queue-btn").forEach((b) => b.classList.toggle("on", !queuePanel.hidden));
   if (!queuePanel.hidden) renderQueueInto(queuePanel);
-  storage.set("onde.queue", !queuePanel.hidden && !isMobile());
 }
 
 // ======================================================================== lecteur plein écran
@@ -674,7 +733,12 @@ np.addEventListener("touchend", (e) => {
 
 // ======================================================================== barre latérale
 let libFilter = storage.get("onde.libf", "playlists");
+let libSort = storage.get("onde.libsort", "recent"); // "recent" | "az"
 let sideSeq = 0;
+function applyLibFilter() {
+  const q = ($("#lib-q")?.value || "").trim().toLowerCase();
+  $$("#lib-list .lib-item").forEach((a) => { a.style.display = !q || a.textContent.toLowerCase().includes(q) ? "" : "none"; });
+}
 async function renderSidebar() {
   const box = $("#lib-list");
   $$("[data-libf]").forEach((c) => c.classList.toggle("on", c.dataset.libf === libFilter));
@@ -696,25 +760,35 @@ async function renderSidebar() {
       if (token !== sideSeq) return;
       box.innerHTML = html;
       highlightSidebar();
+      applyLibFilter();
+      markPlaying();
       return;
     }
     if (libFilter === "albums") {
-      const albums = await api.get("/api/albums?sort=played");
-      html = albums.slice(0, 300).map((a) => `<a class="lib-item" href="#/album/${a.id}"><div class="li-cover">${cover(a.cover, 96, a.name, "disc")}</div><div class="li-text"><div class="li-1 ell">${esc(a.single ? "Singles" : a.name)}</div><div class="li-2 ell">Album • ${esc(a.artist)}</div></div></a>`).join("");
+      const albums = await api.get(`/api/albums?sort=${libSort === "az" ? "name" : "played"}`);
+      html = albums.slice(0, 300).map((a) => `<a class="lib-item" data-playkey="album:${a.id}" href="#/album/${a.id}"><div class="li-cover">${cover(a.cover, 96, a.name, "disc")}</div><div class="li-text"><div class="li-1 ell">${esc(a.single ? "Singles" : a.name)}</div><div class="li-2 ell">Album • ${esc(a.artist)}</div></div></a>`).join("");
     } else if (libFilter === "artists") {
-      const artists = await api.get("/api/artists?sort=plays");
-      html = artists.slice(0, 300).map((a) => `<a class="lib-item round" href="#/artist/${enc(a.name)}"><div class="li-cover">${cover(a.cover, 96, a.name, "user")}</div><div class="li-text"><div class="li-1 ell">${esc(a.name)}</div><div class="li-2">Artiste</div></div></a>`).join("");
+      const artists = await api.get(`/api/artists?sort=${libSort === "az" ? "name" : "plays"}`);
+      html = artists.slice(0, 300).map((a) => `<a class="lib-item round" data-playkey="artist:${esc(a.name)}" href="#/artist/${enc(a.name)}"><div class="li-cover">${cover(a.cover, 96, a.name, "user")}</div><div class="li-text"><div class="li-1 ell">${esc(a.name)}</div><div class="li-2">Artiste</div></div></a>`).join("");
     } else {
       const [pls, inf, smartPls] = await Promise.all([api.get("/api/playlists"), api.get("/api/info"), api.get("/api/smart").catch(() => [])]);
       info = inf;
-      html = `<a class="lib-item" href="#/liked"><div class="li-cover">${likedCover()}</div><div class="li-text"><div class="li-1 ell">Titres likés</div><div class="li-2 ell">Playlist • ${inf.stats.liked} titre${inf.stats.liked > 1 ? "s" : ""}</div></div></a>`
-        + pls.map((p) => `<a class="lib-item" href="#/playlist/${p.id}"><div class="li-cover">${playlistCover(p, 96)}</div><div class="li-text"><div class="li-1 ell">${esc(p.name)}</div><div class="li-2 ell">Playlist • ${p.count} titre${p.count > 1 ? "s" : ""}</div></div></a>`).join("")
-        + smartPls.map((p) => `<a class="lib-item" href="#/smart/${p.id}"><div class="li-cover">${smartCover(p, 96)}</div><div class="li-text"><div class="li-1 ell">${esc(p.name)}</div><div class="li-2 ell">Intelligente • ${p.count} titre${p.count > 1 ? "s" : ""}</div></div></a>`).join("");
+      const az = libSort === "az";
+      const byName = (a, b) => a.name.localeCompare(b.name, "fr");
+      const pls2 = az ? [...pls].sort(byName) : pls;
+      const smart2 = az ? [...smartPls].sort(byName) : smartPls;
+      html = `<a class="lib-item" data-playkey="liked" href="#/liked"><div class="li-cover">${likedCover()}</div><div class="li-text"><div class="li-1 ell">Titres likés</div><div class="li-2 ell">Playlist • ${inf.stats.liked} titre${inf.stats.liked > 1 ? "s" : ""}</div></div></a>`
+        + pls2.map((p) => `<a class="lib-item" data-playkey="playlist:${p.id}" href="#/playlist/${p.id}"><div class="li-cover">${playlistCover(p, 96)}</div><div class="li-text"><div class="li-1 ell">${esc(p.name)}</div><div class="li-2 ell">Playlist • ${p.count} titre${p.count > 1 ? "s" : ""}</div></div></a>`).join("")
+        + smart2.map((p) => `<a class="lib-item" data-playkey="smart:${p.id}" href="#/smart/${p.id}"><div class="li-cover">${smartCover(p, 96)}</div><div class="li-text"><div class="li-1 ell">${esc(p.name)}</div><div class="li-2 ell">Intelligente • ${p.count} titre${p.count > 1 ? "s" : ""}</div></div></a>`).join("");
       if (!pls.length && !smartPls.length) html += `<div class="lib-empty"><b>Crée ta première playlist</b><p>C'est simple, on va t'aider.</p><button class="pill-btn" data-act="new-playlist">Créer une playlist</button></div>`;
     }
     if (token !== sideSeq) return;
     box.innerHTML = html || `<div class="lib-empty"><b>Rien pour l'instant</b><p>Importe de la musique pour commencer.</p><a class="pill-btn" href="#/import">Importer</a></div>`;
     highlightSidebar();
+    applyLibFilter();
+    markPlaying();
+    const sb = $("#lib-sort");
+    if (sb) { sb.classList.toggle("on", libSort === "az"); sb.title = libSort === "az" ? "Trier : A-Z (cliquer pour récents)" : "Trier : récents (cliquer pour A-Z)"; }
   } catch { /* hors ligne */ }
 }
 function highlightSidebar() {
@@ -736,19 +810,6 @@ bus.addEventListener("liked", (e) => {
   if (currentRoute === "liked" && !on) router.refresh();
 });
 bus.addEventListener("playlists", () => renderSidebar());
-  bus.addEventListener("play-track", (e) => {
-    const t = e.detail;
-    if (t && t.id != null) player.playList([t.id], 0, { key: `album:${t.albumId}`, label: t.album || t.title, href: t.albumId != null ? `#/album/${t.albumId}` : "#/", kind: "l'album" });
-  });
-  bus.addEventListener("play-net", (e) => {
-    const t = e.detail || {};
-    const q = [t.artist, t.title].filter(Boolean).join(" ") || t.title || "";
-    if (!q) return;
-    const id = `net:${q}`;
-    trackCache.set(id, { id, title: t.title || q, artist: t.artist || "", album: "Recherche internet", cover: t.thumb || t.cover || "", albumId: null, duration: t.duration || 0 });
-    unlockAudio();
-    player.playList([id], 0, { key: id, label: "Recherche internet", href: "#/search", kind: "la recherche internet" });
-  });
 bus.addEventListener("library", async () => {
   renderSidebar();
   if (player.hasTrack) {
@@ -894,7 +955,7 @@ document.addEventListener("keydown", (e) => {
   // serveur éteint : de la musique téléchargée OU des pages gardées suffisent pour ouvrir l'appli en mode hors connexion
   const keptPages = !info && !offline.hasDownloads ? await hasCachedPages().catch(() => false) : false;
   if (!info && !offline.hasDownloads && !keptPages) {
-    view.innerHTML = `<div class="page">${emptyState("speaker", "Serveur injoignable", "Vérifie que le Raspberry Pi est allumé et que tu es sur le même Wi-Fi. Onde se reconnecte tout seul dès qu'il répond.", `<button class="btn white" onclick="location.reload()">Réessayer</button>`)}</div>`;
+    view.innerHTML = `<div class="page">${emptyState("speaker", "Serveur injoignable", "Vérifie que le Raspberry Pi est allumé et que tu es sur le même Wi-Fi. Loom se reconnecte tout seul dès qu'il répond.", `<button class="btn white" onclick="location.reload()">Réessayer</button>`)}</div>`;
     offline.addEventListener("status", () => { if (!offline.active) location.reload(); });
     return;
   }
@@ -905,7 +966,6 @@ document.addEventListener("keydown", (e) => {
   await player.init();
   if (info && reachable !== false) player.connectPi(info.pi);
   renderTrack(); renderState(); renderTime(); renderSleep();
-  if (storage.get("onde.queue", false) && !isMobile()) toggleQueue();
   renderSidebar();
   router.go();
   appStarted = true;
@@ -914,7 +974,6 @@ document.addEventListener("keydown", (e) => {
   onJam(() => { if (!queuePanel.hidden) renderQueueInto(queuePanel); if (!np.hidden) renderQueueInto($("#np-queue"), true); });
   autoOffline.start();
   startPrefetch();
-  if (!offline.active) setTimeout(() => offerResume().catch(() => {}), 1200);
   if (!offline.active) { offline.syncAll(); offline.flushPlays(); offline.resume(); }
   // l'appli elle-même est gardée sur l'appareil (s'ouvre sans le Pi) : seulement en contexte sécurisé
   if ("serviceWorker" in navigator && window.isSecureContext) {
