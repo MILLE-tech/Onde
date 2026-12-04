@@ -938,6 +938,7 @@ export class Player extends EventTarget {
     const ms = navigator.mediaSession;
     const t = this.current;
     if (!ms || !t) return;
+    this._bindMediaSession();  // reforcé à chaque titre : iOS peut perdre les handlers (✕ boutons ±10 s)
     const abs = (p) => new URL(p, location.href).href;
     try {
       ms.metadata = new MediaMetadata({

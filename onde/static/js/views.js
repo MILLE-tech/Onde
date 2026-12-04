@@ -152,7 +152,7 @@ export async function search(el, [raw = ""]) {
   document.title = "Rechercher · Loom";
   page.setColor("#26232f");
   el.innerHTML = `<div class="page">
-    <div class="search-top"><label class="search-box">${icon("search")}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q0)}" data-autofocus autocomplete="off" enterkeyhint="search" spellcheck="false"></label><div id="ac" class="ac" hidden></div></div>
+    <div class="search-top"><label class="search-box">${icon("search")}<input id="q" type="search" placeholder="Que veux-tu écouter ?" value="${esc(q0)}" data-autofocus autocomplete="off" enterkeyhint="search" spellcheck="false"></label><button class="search-cancel" type="button">Annuler</button><div id="ac" class="ac" hidden></div></div>
     <div id="sr"></div></div>`;
   const input = $("#q", el);
   const out = $("#sr", el);
@@ -245,6 +245,12 @@ export async function search(el, [raw = ""]) {
   const runSoon = debounce(() => run(input.value).catch(toastError), 150);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { commit(input.value); hideAc(); input.blur(); } });
   input.addEventListener("blur", () => { commit(input.value); setTimeout(hideAc, 140); });
+  $(".search-cancel", el)?.addEventListener("click", () => {
+    input.value = "";
+    hideAc();
+    input.blur();
+    run("").catch(toastError);
+  });
   ac.addEventListener("pointerdown", (e) => {
     const b = e.target.closest("[data-ac]");
     if (!b) return;
@@ -369,13 +375,8 @@ async function netWant(action, t, pid = null, pname = "") {
 }
 
 function browseHtml(genres) {
-  const tiles = [
-    { name: "Titres likés", href: "#/liked", h: 255 },
-    { name: "Tous les titres", href: "#/tracks", h: 200 },
-    { name: "Albums", href: "#/library/albums", h: 330 },
-    { name: "Artistes", href: "#/library/artists", h: 25 },
-    ...genres.map((g) => ({ name: g.name, href: `#/genre/${enc(g.name)}`, h: hue(g.name), count: g.count, cover: g.cover })),
-  ];
+  // comme Spotify : la recherche explore les genres — la bibliothèque reste dans ses onglets
+  const tiles = genres.map((g) => ({ name: g.name, href: `#/genre/${enc(g.name)}`, h: hue(g.name), count: g.count, cover: g.cover }));
   return `<div class="sec-head"><h2>Parcourir tout</h2></div>
     <div class="genres">${tiles.map((t) => `<a class="genre" href="${t.href}" style="--h:${t.h}">${esc(t.name)}${t.count ? `<small>${plural(t.count, "titre", "titres")}</small>` : ""}${t.cover ? `<div class="g-cover">${coverImg(t.cover, 192)}</div>` : ""}</a>`).join("")}</div>`;
 }

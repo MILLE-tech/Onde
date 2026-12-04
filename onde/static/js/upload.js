@@ -237,8 +237,17 @@ async function finalizeGroup(g) {
   }
   if (playlist) {
     try {
-      const p = await api.post("/api/playlists", { name: playlist, trackIds: ids });
-      toast(`Playlist « ${p.name} » créée (${ids.length} titre${ids.length > 1 ? "s" : ""}, dans l'ordre du fichier)`, { timeout: 4500 });
+      // La playlist existe déjà (réimport du même CSV) : on complète juste ce qui manque.
+      const pls = await api.get("/api/playlists").catch(() => []);
+      const existing = (Array.isArray(pls) ? pls : []).find((p) => (p.name || "").toLowerCase() === playlist.toLowerCase());
+      if (existing) {
+        const r = await api.post(`/api/playlists/${existing.id}/tracks`, { trackIds: ids, skipDuplicates: true });
+        toast(r.added ? `« ${existing.name} » complétée (+${r.added} nouveau${r.added > 1 ? "x" : ""} titre${r.added > 1 ? "s" : ""})`
+                       : `« ${existing.name} » : tout y était déjà`, { timeout: 4500 });
+      } else {
+        const p = await api.post("/api/playlists", { name: playlist, trackIds: ids });
+        toast(`Playlist « ${p.name} » créée (${ids.length} titre${ids.length > 1 ? "s" : ""}, dans l'ordre du fichier)`, { timeout: 4500 });
+      }
     } catch (err) { toastError(err); }
   }
   if ((like || playlist) && ids.length) emit("library");
