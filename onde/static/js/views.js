@@ -786,7 +786,7 @@ async function netArtist(el, name) {
 export async function playlist(el, [id]) {
   const p = await api.get(`/api/playlists/${id}`);
   const key = `playlist:${p.id}`;
-  const revKey = `onde.rev.playlist:${p.id}`;
+  const revKey = `onde.rev2.playlist:${p.id}`;
   const rev = storage.get(revKey, true) !== false; // par défaut : dernier ajouté en haut
   if (rev) reversedKeys.add(key); else reversedKeys.delete(key);
   const shown = rev ? [...p.tracks].reverse() : p.tracks;
@@ -906,7 +906,7 @@ export async function playlist(el, [id]) {
 // ---------------------------------------------------------------- titres likés
 export async function liked(el) {
   const tracks = await api.get("/api/liked");
-  const revKey = "onde.rev.liked";
+  const revKey = "onde.rev2.liked";
   const rev = !!storage.get(revKey, false);
   if (rev) reversedKeys.add("liked"); else reversedKeys.delete("liked");
   const shown = rev ? [...tracks].reverse() : tracks;
