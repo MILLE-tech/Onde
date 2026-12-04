@@ -1272,6 +1272,21 @@ def search(q: str = ""):
     return J(res)
 
 
+# ------------------------------------------------------------------ recherche internet
+@app.get("/api/search/net")
+async def search_net(q: str = ""):
+    """Recherche sur internet (iTunes + Deezer) : les titres qui ne sont pas encore dans la bibliothèque."""
+    q = (q or "").strip()
+    if len(q) < 2:
+        return J({"results": []})
+    try:
+        res = await run_in_threadpool(covers.search_meta, q, 12)
+    except Exception:
+        log.info("recherche internet indisponible pour %r", q)
+        return J({"results": []})
+    return J({"results": res.get("results") or []})
+
+
 # ------------------------------------------------------------------ rangement (corbeille)
 @app.get("/api/tidy")
 def tidy_status():
