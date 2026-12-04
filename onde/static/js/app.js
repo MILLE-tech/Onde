@@ -3,7 +3,7 @@ import { dev } from "./devhooks.js"; // en premier : la console (F7) note tout d
 import { api, bus, trackCache, contextTracks, toggleLike, bindPageOwner, hasCachedPages, keptPage } from "./api.js";
 import { $, $$, esc, enc, icon, fmtTime, cover, likedCover, isMobile, storage } from "./util.js";
 import { setMe, ensureTerms } from "./profiles.js";
-import { bindResume, offerResume } from "./resume.js";
+import { bindResume } from "./resume.js";
 import { bindJam, jamActive, onJam, openJam } from "./jam.js";
 import { Player, SILENT_SRC } from "./player.js";
 import { bindPlayerState, lists, artistLinks, playlistCover, emptyState, flushLists, refreshOffline } from "./components.js";
@@ -902,7 +902,6 @@ document.addEventListener("keydown", (e) => {
   onJam(() => { if (!queuePanel.hidden) renderQueueInto(queuePanel); if (!np.hidden) renderQueueInto($("#np-queue"), true); });
   autoOffline.start();
   startPrefetch();
-  if (!offline.active) setTimeout(() => offerResume().catch(() => {}), 1200);
   if (!offline.active) { offline.syncAll(); offline.flushPlays(); offline.resume(); }
   // l'appli elle-même est gardée sur l'appareil (s'ouvre sans le Pi) : seulement en contexte sécurisé
   if ("serviceWorker" in navigator && window.isSecureContext) {

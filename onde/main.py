@@ -846,6 +846,7 @@ def home():
         "recentAlbums": M.albums(order="added DESC", limit=14),
         "recentlyPlayed": M.albums(having="played IS NOT NULL", order="played DESC", limit=14),
         "topTracks": M.tracks("us.plays > 0", order="us.plays DESC, us.last_played DESC", limit=10),
+        "lastTrack": (M.tracks("us.last_played IS NOT NULL", order="us.last_played DESC", limit=1) or [None])[0],
         "randomAlbums": M.albums("a.name <> ?", config.SINGLES, order="RANDOM()", limit=14),
         "artists": M.artists(order="plays", limit=14),
         "playlists": M.playlist_summary(),

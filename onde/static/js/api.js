@@ -231,6 +231,8 @@ export async function contextTracks(key) {
   const arg = rest.join(":");
   switch (kind) {
     case "album": { const a = await api.get(`/api/albums/${arg}`); return { tracks: a.tracks, label: a.name, href: `#/album/${arg}`, kind: "l'album" }; }
+    case "track": { const r = await api.get(`/api/tracks/by-ids?ids=${arg}`); const t = r[0];
+      return t ? { tracks: [t], label: t.title, href: `#/album/${t.albumId}`, kind: "le titre" } : { tracks: [], label: "", href: "#/", kind: "le titre" }; }
     case "playlist": { const p = await api.get(`/api/playlists/${arg}`); return { tracks: p.tracks, label: p.name, href: `#/playlist/${arg}`, kind: "la playlist" }; }
     case "artist": { const a = await api.get(`/api/artists/${encodeURIComponent(arg)}`); return { tracks: a.tracks, label: a.name, href: `#/artist/${encodeURIComponent(arg)}`, kind: "l'artiste" }; }
     case "genre": { const g = await api.get(`/api/genres/${encodeURIComponent(arg)}`); return { tracks: g.tracks, label: g.name, href: `#/genre/${encodeURIComponent(arg)}`, kind: "le genre" }; }

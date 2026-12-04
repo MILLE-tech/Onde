@@ -1,8 +1,7 @@
-// Reprise sur un autre appareil : chaque appareil dit régulièrement au serveur où il en est ;
-// en ouvrant Loom ailleurs, on propose de reprendre au même endroit.
+// Position de lecture : chaque appareil dit régulièrement au serveur où il en est
+// (l'accueil affiche passivement le dernier titre écouté, sans jamais le lancer).
 import { api } from "./api.js";
-import { storage, fmtTime } from "./util.js";
-import { toast } from "./ui.js";
+import { storage } from "./util.js";
 import { deviceName } from "./sync.js";
 
 const deviceId = (() => {
@@ -42,27 +41,5 @@ export function bindResume(p) {
   addEventListener("pagehide", () => {
     if (!player.hasTrack || player.mode !== "local") return;
     try { navigator.sendBeacon?.("/api/resume", new Blob([JSON.stringify(payload())], { type: "application/json" })); } catch { /* ignore */ }
-  });
-}
-
-/** Au démarrage : un autre appareil jouait plus récemment ? On propose d'y reprendre. */
-export async function offerResume() {
-  if (!player || !player.paused) return;
-  let r;
-  try { r = (await api.get("/api/resume")).state; } catch { return; }
-  if (!r || !r.track || r.deviceId === deviceId) return;
-  const mine = storage.get("onde.resumeAt", 0);
-  if (r.at <= mine || Date.now() / 1000 - r.at > 7 * 86400) return;
-  if (player.currentId === r.trackId && Math.abs(player.position - r.position) < 15) return;
-  toast(`Reprendre « ${r.track.title} » à ${fmtTime(r.position)} (écouté sur ${r.device || "un autre appareil"}) ?`, {
-    timeout: 15000,
-    action: {
-      label: "Reprendre",
-      onClick: () => {
-        const queue = r.queue && r.queue.length ? r.queue : [r.trackId];
-        player.playList(queue, r.index || 0, r.source || null);
-        setTimeout(() => player.seek(r.position || 0), 400);
-      },
-    },
   });
 }

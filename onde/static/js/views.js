@@ -37,6 +37,11 @@ export async function home(el) {
   }
   const quick = [];
   const seen = new Set();
+  if (d.lastTrack) {
+    const lt = d.lastTrack;
+    quick.push({ href: `#/album/${lt.albumId}`, name: `${lt.title} · ${lt.artist}`, cover: cover(lt.cover, 96, lt.title, "disc"), key: `track:${lt.id}`, color: lt.color });
+    seen.add(lt.albumId);
+  }
   if (s.liked) quick.push({ href: "#/liked", name: "Titres likés", cover: likedCover(), key: "liked", color: "#4b2fd8" });
   for (const p of d.playlists.slice(0, 3)) quick.push({ href: `#/playlist/${p.id}`, name: p.name, cover: playlistCover(p, 96), key: `playlist:${p.id}`, color: p.color });
   for (const a of [...d.recentlyPlayed, ...d.recentAlbums]) {
@@ -80,8 +85,8 @@ export async function home(el) {
   };
   const cur = tabs[storage.get("onde.homeTab", "tout")] ? storage.get("onde.homeTab", "tout") : "tout";
   el.innerHTML = `<div class="page">
-    <div class="greet-row"><h1 class="greet">${greeting()}</h1><a class="chip" href="#/stats">${icon("chart", "sm")} Tes stats</a></div>
     ${homeSearch}
+    <div class="greet-row"><h1 class="greet">${greeting()}</h1><a class="chip" href="#/stats">${icon("chart", "sm")} Tes stats</a></div>
     <div class="home-tabs">
       <button class="on" data-tab="tout">Tout</button>
       <button data-tab="musique">Musique</button>

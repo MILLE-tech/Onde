@@ -36,8 +36,8 @@
   --gap: 8px;
   --ease: cubic-bezier(.2, .8, .2, 1);
   --font: "Figtree", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: min(env(safe-area-inset-bottom, 0px), 34px);
+  --safe-t: min(env(safe-area-inset-top, 0px), 59px);
   color-scheme: dark;
 }
 
@@ -893,8 +893,10 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   .nav-arrows { display: none; }
   body.deep .nav-arrows { display: flex; }
   #main { position: fixed; inset: 0; border-radius: 0; padding-bottom: calc(var(--player-h) + 72px + var(--safe-b)); background: var(--panel); }
-  #topbar { padding: calc(var(--safe-t)) 12px 0 16px; height: calc(56px + var(--safe-t)); margin-bottom: calc(-56px - var(--safe-t)); border-radius: 0; }
-  .page { padding: calc(64px + var(--safe-t)) 16px 24px; }
+  #topbar { padding: calc(var(--safe-t)) 12px 0 16px; height: calc(56px + var(--safe-t)); margin-bottom: calc(-56px - var(--safe-t)); border-radius: 0; pointer-events: none; }
+  #topbar .nav-arrows, #topbar .top-actions, #topbar #offline-bar { pointer-events: auto; }
+  #topbar .top-actions { display: none; }
+  .page { padding: calc(10px + var(--safe-t)) 16px 24px; }
   .greet { font-size: 24px; margin-top: 4px; }
   .quick { grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 24px; }
   .qt { height: 56px; font-size: 13px; }
@@ -979,7 +981,7 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   #app:has(#player.remote) { grid-template-rows: none; }
 
   #tabbar {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 8px 8px calc(14px + var(--safe-b));
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 8px 8px calc(6px + var(--safe-b));
     background: var(--bg);
   }
   :root[data-npstyle="apple"] #tabbar {
