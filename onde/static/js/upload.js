@@ -131,17 +131,48 @@ function parseCsv(text) {
 }
 
 /** Titres d'un fichier .csv (export Spotify « Track Name »/« Artist Name(s) », ou liste maison) : requêtes de recherche. */
-export function csvQueries(text) {
+export async function csvQueries(text) {
   const rows = parseCsv(String(text || ""));
   if (!rows.length) return [];
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-  const col = (names) => rows[0].findIndex((h) => names.some((n) => norm(h) === n || norm(h).startsWith(n)));
+  const REF = /\b(?:spotify:\S+|https?:\/\/\S*open\.spotify\.com\S*)/gi;  // URI Spotify : pas un nom utilisable
+  const REF_HEAD = /uri|url|link|\bid\b/;
+  const clean = (s) => String(s || "").replace(REF, "").replace(/\s+/g, " ").trim();
+  const col = (names) => {
+    const heads = rows[0].map(norm);
+    let i = heads.findIndex((h) => !REF_HEAD.test(h) && names.includes(h));
+    if (i >= 0) return i;
+    return heads.findIndex((h) => !REF_HEAD.test(h) && names.some((n) => h.startsWith(n)));
+  };
   const t = col(["track name", "track", "titre", "title", "song", "morceau"]);
   const a = col(["artist name", "artist", "artiste"]);
   if (t >= 0) return rows.slice(1)
-    .map((r) => [a >= 0 ? r[a] : "", r[t]].filter(Boolean).join(" - ").trim())
+    .map((r) => {
+      const title = clean(r[t]);
+      const artist = clean(a >= 0 ? r[a] : "");
+      if (!title) return "";  // une ligne sans titre utilisable (juste une URI) : pas cherchable
+      return artist ? `${artist} - ${title}` : title;
+    })
     .filter(Boolean);
-  return parseBatchLines(text);
+  // pas de colonne titre : on tente de résoudre les URI Spotify (oEmbed public, sans compte)
+  const uriCol = rows[0].findIndex((h) => REF_HEAD.test(norm(h)));
+  const refOf = (r) => (String(r[uriCol >= 0 ? uriCol : 0] || "").match(/(?:spotify:(?:\w+:)?[A-Za-z0-9]{10,})|(?:https?:\/\/\S*open\.spotify\.com\S*)/i) || [])[0];
+  if (uriCol >= 0) {
+    const found = await Promise.all(rows.slice(1).map(async (r) => {
+      const ref = refOf(r);
+      if (!ref) return "";
+      try {
+        const d = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(ref)}`).then((x) => x.json());
+        if (!d?.title) return "";
+        const artist = clean(a >= 0 ? r[a] : "");
+        return artist ? `${artist} - ${d.title}` : d.title;
+      } catch { return ""; }  // hors ligne ou Spotify bloqué : ligne ignorée
+    }));
+    if (found.some(Boolean)) return found.filter(Boolean);
+  }
+  // dernier recours : liste simple (sans la 1re ligne si le fichier ressemble à un CSV à en-tête)
+  const csvLike = rows.some((r) => r.length > 1);
+  return parseBatchLines(text).slice(csvLike ? 1 : 0).map((l) => clean(l.replace(/"/g, ""))).filter(Boolean);
 }
 
 const BATCH_CONCURRENCY = 3;   // titres téléchargés en parallèle (l'affichage reste dans l'ordre de la liste)
@@ -456,7 +487,7 @@ export function renderImport(el, info) {
     if (!f) return;
     const base = f.name.replace(/\.(csv|tsv|txt)$/i, "").trim();
     try {
-      const queries = csvQueries(await f.text());
+      const queries = await csvQueries(await f.text());
       if (queries.length) importBatch(queries.join("\n"), batchOpts(base));
       else toast("Aucun titre trouvé dans ce fichier", { error: true });
     } catch { toast("Impossible de lire ce fichier", { error: true }); }
