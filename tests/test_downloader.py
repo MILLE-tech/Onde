@@ -295,3 +295,39 @@ def test_download_falls_back_to_ytsearch(monkeypatch, tmp_path):
     res = downloader.search_download("Artiste - Titre")
     assert tried == ["sc-drm", "ytsearch1:Artiste Titre"]
     assert res["status"] == "added"
+
+
+# --------------------------------------------------------------------------- déjà en bibliothèque
+def test_search_download_skips_when_same_track_exists(fresh_db, monkeypatch):
+    """Re-import d'un morceau déjà présent : l'empreinte audio change avec la source, mais
+    artiste + titre non. Loom répond « duplicate » sans rien télécharger."""
+    from onde import db
+    db.x("INSERT INTO albums(id, key, name, artist) VALUES(1, 'a', 'Cheese', 'Stromae')")
+    db.x("INSERT INTO tracks(id, path, title, artist, album_id, search) VALUES(5, '/m/5.mp3', "
+         "'Alors on danse (Remastered)', 'Stromae', 1, ?)", db.norm("stromae alors on danse"))
+    monkeypatch.setattr(downloader, "_need_ytdlp", lambda: None)
+    monkeypatch.setattr(downloader.covers, "search_meta", lambda q, limit=10: {"results": [STROMAE]})
+    tried = []
+    monkeypatch.setattr(downloader, "_pick_best", lambda *a: tried.append(a))
+    monkeypatch.setattr(downloader, "_download", lambda u, base: tried.append(u))
+
+    res = downloader.search_download("Stromae - Alors on danse")
+
+    assert res["status"] == "duplicate"
+    assert res["track"]["id"] == 5
+    assert tried == []
+
+
+def test_search_download_still_downloads_new_track(fresh_db, monkeypatch):
+    """Titre absent de la bibliothèque : le téléchargement part normalement."""
+    from onde import db
+    db.x("INSERT INTO albums(id, key, name, artist) VALUES(1, 'a', 'Album', 'JOYCA')")
+    db.x("INSERT INTO tracks(id, path, title, artist, album_id, search) VALUES(5, '/m/5.mp3', "
+         "'Millionaire', 'JOYCA', 1, ?)", db.norm("joyca millionaire"))
+    monkeypatch.setattr(downloader, "_need_ytdlp", lambda: None)
+    monkeypatch.setattr(downloader.covers, "search_meta", lambda q, limit=10: {"results": [STROMAE]})
+    monkeypatch.setattr(downloader, "_pick_best", lambda *a: None)
+    monkeypatch.setattr(downloader, "_download", lambda u, base: (base.with_suffix(".mp3"), {"title": "ok"}))
+    monkeypatch.setattr(downloader, "_finish", lambda mp3, entry, meta, q: {"status": "added"})
+
+    assert downloader.search_download("Stromae - Alors on danse")["status"] == "added"

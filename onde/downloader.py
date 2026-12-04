@@ -374,6 +374,14 @@ def search_download(query: str) -> dict:
         ref_artist, ref_title = a.strip(), t.strip()
     probe = f"{ref_artist} {ref_title}".strip() or short
 
+    # déjà en bibliothèque ? (mêmes artiste + titre) : on répond sans rien télécharger,
+    # une autre source audio donne une empreinte différente mais c'est le même morceau.
+    if ref_title and ref_artist:
+        from .api_models import track_by_id  # import local (évite un cycle)
+        dup_id = library.find_same_track(ref_artist, ref_title)
+        if dup_id:
+            return {"status": "duplicate", "name": query, "track": track_by_id(dup_id)}
+
     config.INCOMING_DIR.mkdir(parents=True, exist_ok=True)
     tmp_base = config.INCOMING_DIR / uuid.uuid4().hex
 

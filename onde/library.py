@@ -1164,6 +1164,24 @@ _dup_junk = re.compile(
 )
 
 
+def find_same_track(artist: str, title: str) -> int | None:
+    """Retrouve un titre déjà en bibliothèque par métadonnées (artiste + titre normalisés, mentions
+    remaster/deluxe retirées). Complète l'empreinte audio : un re-téléchargement d'une source
+    différente (autre encodage, autre extraction) a une empreinte différente mais le même morceau."""
+    t = db.norm(_dup_junk.sub(" ", title or "").strip())
+    a = db.norm(artist or "")
+    if not t or not a:
+        return None
+    try:
+        rows = db.q("SELECT id, title, artist FROM tracks")
+    except Exception:  # bibliothèque pas encore initialisée : rien à comparer
+        return None
+    for r in rows:
+        if db.norm(r["artist"] or "") == a and db.norm(_dup_junk.sub(" ", r["title"] or "").strip()) == t:
+            return r["id"]
+    return None
+
+
 LOSSLESS = {".flac", ".wav", ".aiff", ".aif", ".ape", ".wv", ".alac"}
 
 
