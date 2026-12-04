@@ -1,7 +1,7 @@
 // Pages de l'application.
 import { api, emit, netId, cacheNetTrack } from "./api.js";
 import {
-  $, $$, esc, enc, icon, fmtTime, fmtLong, plural, cover, coverImg, likedCover, greeting, hue, debounce, isTouch, storage,
+  $, $$, esc, enc, icon, fmtTime, fmtLong, fmtNum, plural, cover, coverImg, likedCover, greeting, hue, debounce, isTouch, storage,
 } from "./util.js";
 import {
   trackList, albumCard, artistCard, playlistCard, likedCard, newPlaylistCard, shelf, grid, hero, actionBar, emptyState,
@@ -651,7 +651,14 @@ export async function artist(el, [raw]) {
 }
 
 // Page d'un artiste absent de la bibliothèque : mêmes codes que Spotify (photo pleine largeur,
-// lecture, Suivre), avec ses titres du net jouables en direct et likables.
+// populaires, discographie Albums / Singles et EP, fans, Suivre), avec ses titres du net jouables
+// en direct et likables.
+const netAlbumCard = (a) => `<div class="card">
+  <div class="cv">${a.cover ? coverImg(a.cover, 384, a.title) : cover(null, 384, a.title, "note")}</div>
+  <a class="card-link" href="#/search/${enc(a.title)}"><div class="c1 ell">${esc(a.title)}</div></a>
+  <div class="c2">${esc([a.year, a.label].filter(Boolean).join(" · "))}</div>
+</div>`;
+
 async function netArtist(el, name) {
   const key = `artist:${name}`;
   document.title = `${name} · Loom`;
@@ -660,23 +667,66 @@ async function netArtist(el, name) {
   const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const metaP = api.get(`/api/meta/search?q=${enc(name)}`).catch(() => null);
   const wantsP = api.get("/api/net/wants").catch(() => []);
+  const ficheP = api.get(`/api/meta/artist?q=${enc(name)}`).catch(() => ({}));
   const followsP = canImport() ? api.get("/api/follows").catch(() => ({ artists: [] })) : Promise.resolve({ artists: [] });
-  const [meta, follows] = await Promise.all([metaP, followsP]);
-  const art = (meta?.artists || []).find((a) => fold(a.name) === fold(name));
+  const [meta, wants, fiche, follows] = await Promise.all([metaP, wantsP, ficheP, followsP]);
+  netWants = Array.isArray(wants) ? wants : [];
+  const seen = new Set();
+  netTracks = (meta?.results || []).filter((t) => t.title && t.artist
+    && !seen.has(`${fold(t.title)}|${fold(t.artist)}`) && seen.add(`${fold(t.title)}|${fold(t.artist)}`));
+  netArtists = [];
+  for (const a of (meta?.artists || []))
+    if (a.name && !netArtists.some((b) => fold(b.name) === fold(a.name))) netArtists.push(a);
+  netArtists = netArtists.slice(0, 8);
+  const art = fiche?.picture ? { cover: fiche.picture } : (netArtists.find((a) => fold(a.name) === fold(name)) || null);
+  const fans = fiche?.fans || art?.fans || 0;
   const following = (follows.artists || []).some((a) => fold(a.name || a) === fold(name));
+  const albums = (fiche?.albums || []).map((a) => ({ ...a, label: a.kind === "ep" ? "EP" : a.kind === "single" ? "Single" : "Album" }));
+  const disc = {
+    all: albums,
+    albums: albums.filter((a) => a.kind === "album"),
+    singles: albums.filter((a) => a.kind !== "album"),
+  };
+  const discTabs = [["all", "Sorties populaires"], ["albums", "Albums"], ["singles", "Singles et EP"]].filter(([k]) => disc[k].length);
   el.innerHTML = `
     ${hero({
       kind: "Artiste", title: name, banner: true, metaTop: true,
       coverHtml: art?.cover ? cover(art.cover, 384, name, "user", name) : cover(null, 384, name, "user", name),
-      meta: `<span>sur le net · les likes seront téléchargés</span>`,
+      meta: `${fans ? `<span>${fmtNum(fans)} fans</span><span class="sep"></span>` : ""}<span>sur le net · les likes seront téléchargés</span>`,
     })}
     <div class="body">
       <div class="actions">
         <button class="play-btn accent xl" id="net-play" aria-label="Lecture">${icon("play")}</button>
         ${canImport() ? `<button class="btn sm${following ? " on" : ""}" id="net-follow" title="Ses nouveautés seront téléchargées toutes seules">${following ? `${icon("check", "sm")} Suivi` : `${icon("plus", "sm")} Suivre`}</button>` : ""}
       </div>
-      <div id="net"><div class="spinner"></div></div>
+      <section class="section"><div class="sec-head"><h2>Populaires</h2></div><div id="pop"></div>
+        ${netTracks.length > 5 ? `<button class="btn ghost sm" id="more-pop" style="margin:8px 0 0 2px">Voir plus</button>` : ""}</section>
+      ${discTabs.length ? `<section class="section">
+        <div class="sec-head"><h2>Discographie</h2><div class="disc-tabs">${discTabs.map(([k, l]) => `<button class="chip${k === "all" ? " on" : ""}" data-disc="${k}">${l}</button>`).join("")}</div></div>
+        <div class="shelf" id="disc">${disc.all.map(netAlbumCard).join("")}</div>
+      </section>` : ""}
+      ${netArtists.length ? shelf("Les fans aiment aussi", netArtists.map(netArtistCard)) : ""}
     </div>`;
+  let expanded = false;
+  const pop = $("#pop", el);
+  const drawPop = () => {
+    pop.innerHTML = netTracks.length
+      ? `<div class="tl no-album no-added">${(expanded ? netTracks : netTracks.slice(0, 5)).map(netRow).join("")}</div>`
+      : emptyState("search", "Aucun titre trouvé sur le net", "Vérifie l'orthographe du nom de l'artiste.");
+  };
+  drawPop();
+  $("#more-pop", el)?.addEventListener("click", (e) => {
+    expanded = !expanded;
+    e.target.textContent = expanded ? "Voir moins" : "Voir plus";
+    drawPop();
+  });
+  const discBox = $("#disc", el);
+  if (discBox) el.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-disc]");
+    if (!chip) return;
+    $$(".disc-tabs .chip", el).forEach((c) => c.classList.toggle("on", c === chip));
+    discBox.innerHTML = disc[chip.dataset.disc].map(netAlbumCard).join("");
+  });
   $("#net-play", el)?.addEventListener("click", () => { if (netTracks.length) playNet(0); });
   $("#net-follow", el)?.addEventListener("click", async (e) => {
     const b = e.currentTarget;
@@ -689,7 +739,6 @@ async function netArtist(el, name) {
     } catch (err) { toastError(err); }
   });
   bindNetRows(el);
-  await renderNet(el, { tracks: [], albums: [], artists: [], playlists: [] }, name, searchSeq, Promise.resolve(meta), wantsP, name);
 }
 
 // ---------------------------------------------------------------- playlist

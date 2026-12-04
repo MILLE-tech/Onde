@@ -205,3 +205,26 @@ def test_deezer_quota_is_retried(http, monkeypatch):
                     httpx.Response(200, json={"data": [{"id": 1}]})])
     http.routes["https://api.deezer.com/search/album"] = lambda request: next(answers)
     assert covers.deezer_api("https://api.deezer.com/search/album?q=x") == {"data": [{"id": 1}]}
+
+
+# --------------------------------------------------------------------------- fiche artiste du net
+def test_net_artist_fiche(http):
+    covers._net_artist_cache.clear()
+    http.routes["https://api.deezer.com/search/artist"] = httpx.Response(200, json={"data": [
+        {"id": 4050205, "name": "XXXTentacion", "nb_fan": 24000000,
+         "picture_medium": "https://e-cdns.example.com/a/med.jpg", "picture_xl": "https://e-cdns.example.com/a/xl.jpg"}]})
+    http.routes["https://api.deezer.com/artist/4050205/albums"] = httpx.Response(200, json={"data": [
+        {"id": 1, "title": "17", "cover_big": "https://e-cdns.example.com/17.jpg", "release_date": "2017-08-25", "record_type": "album"},
+        {"id": 2, "title": "A GHETTO CHRISTMAS CAROL!", "cover_big": "https://e-cdns.example.com/ep.jpg", "release_date": "2017-12-11", "record_type": "ep"},
+        {"id": 3, "title": "Look At Me!", "cover_big": "https://e-cdns.example.com/s.jpg", "release_date": "2017-01-01", "record_type": "single"},
+    ]})
+    d = covers.net_artist("xxxtentacion")
+    assert d["fans"] == 24000000
+    assert d["picture"].endswith("xl.jpg")
+    assert [a["kind"] for a in d["albums"]] == ["album", "ep", "single"]
+
+
+def test_net_artist_inconnu_reste_vide(http):
+    covers._net_artist_cache.clear()
+    http.routes["https://api.deezer.com/search/artist"] = httpx.Response(200, json={"data": []})
+    assert covers.net_artist("artiste totalement inconnu") == {}
