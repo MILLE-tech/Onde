@@ -650,7 +650,8 @@ export async function artist(el, [raw]) {
   });
 }
 
-// Page d'un artiste absent de la bibliothèque : ses titres du net, jouables en direct et likables.
+// Page d'un artiste absent de la bibliothèque : mêmes codes que Spotify (photo pleine largeur,
+// lecture, Suivre), avec ses titres du net jouables en direct et likables.
 async function netArtist(el, name) {
   const key = `artist:${name}`;
   document.title = `${name} · Loom`;
@@ -659,15 +660,34 @@ async function netArtist(el, name) {
   const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const metaP = api.get(`/api/meta/search?q=${enc(name)}`).catch(() => null);
   const wantsP = api.get("/api/net/wants").catch(() => []);
-  const meta = await metaP;
+  const followsP = canImport() ? api.get("/api/follows").catch(() => ({ artists: [] })) : Promise.resolve({ artists: [] });
+  const [meta, follows] = await Promise.all([metaP, followsP]);
   const art = (meta?.artists || []).find((a) => fold(a.name) === fold(name));
+  const following = (follows.artists || []).some((a) => fold(a.name || a) === fold(name));
   el.innerHTML = `
     ${hero({
-      kind: "Artiste", title: name, round: true,
+      kind: "Artiste", title: name, banner: true, metaTop: true,
       coverHtml: art?.cover ? cover(art.cover, 384, name, "user", name) : cover(null, 384, name, "user", name),
-      meta: `<span>Artiste · sur le net</span>`,
+      meta: `<span>sur le net · les likes seront téléchargés</span>`,
     })}
-    <div class="body"><div id="net"><div class="spinner"></div></div></div>`;
+    <div class="body">
+      <div class="actions">
+        <button class="play-btn accent xl" id="net-play" aria-label="Lecture">${icon("play")}</button>
+        ${canImport() ? `<button class="btn sm${following ? " on" : ""}" id="net-follow" title="Ses nouveautés seront téléchargées toutes seules">${following ? `${icon("check", "sm")} Suivi` : `${icon("plus", "sm")} Suivre`}</button>` : ""}
+      </div>
+      <div id="net"><div class="spinner"></div></div>
+    </div>`;
+  $("#net-play", el)?.addEventListener("click", () => { if (netTracks.length) playNet(0); });
+  $("#net-follow", el)?.addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    const on = b.classList.contains("on");
+    try {
+      await (on ? api.del(`/api/follows/${enc(name)}`) : api.put(`/api/follows/${enc(name)}`));
+      b.classList.toggle("on", !on);
+      b.innerHTML = !on ? `${icon("check", "sm")} Suivi` : `${icon("plus", "sm")} Suivre`;
+      toast(!on ? `Tu suis ${name} : ses nouveautés arriveront toutes seules` : `Tu ne suis plus ${name}`);
+    } catch (err) { toastError(err); }
+  });
   bindNetRows(el);
   await renderNet(el, { tracks: [], albums: [], artists: [], playlists: [] }, name, searchSeq, Promise.resolve(meta), wantsP, name);
 }
