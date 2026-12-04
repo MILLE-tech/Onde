@@ -572,16 +572,18 @@ export async function artist(el, [raw]) {
   page.setTopTitle(d.name, key);
   let expanded = false;
   const allIds = d.tracks.map((t) => t.id);
-  // Discographie façon Spotify : albums d'un côté, EP et singles de l'autre.
+  // Discographie façon Spotify : onglets Sorties populaires / Albums / Singles et EP.
   const albums = d.albums.filter((a) => !a.single && a.count > 6);
-  const eps = d.albums.filter((a) => !a.single && a.count > 3 && a.count <= 6);
-  const singles = d.albums.filter((a) => a.single || a.count <= 3);
+  const singlesEp = d.albums.filter((a) => a.single || a.count <= 6);
   const yearSub = (a) => (a.year ? `${a.year}` : "");
+  const card = (a) => albumCard(a, yearSub(a));
+  const disc = { all: d.albums.map(card), albums: albums.map(card), singles: singlesEp.map(card) };
+  const discTabs = [["all", "Sorties populaires"], ["albums", "Albums"], ["singles", "Singles et EP"]].filter(([k]) => disc[k].length);
   el.innerHTML = `
     ${hero({
-      kind: "Artiste", title: d.name, round: true, editable: isAdmin(),
+      kind: "Artiste", title: d.name, banner: true, metaTop: true,
       coverHtml: cover(d.cover, 384, d.name, "user", d.name),
-      meta: `<span>${plural(d.count, "titre", "titres")}</span>${d.plays ? `<span class="sep"></span><span>${plural(d.plays, "écoute", "écoutes")}</span>` : ""}`,
+      meta: `${d.plays ? `<span>${plural(d.plays, "écoute", "écoutes")}</span>` : ""}${d.count ? `${d.plays ? `<span class="sep"></span>` : ""}<span>${plural(d.count, "titre", "titres")}</span>` : ""}`,
     })}
     <div class="body">
       ${actionBar(key, `
@@ -590,14 +592,15 @@ export async function artist(el, [raw]) {
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
       <section class="section"><div class="sec-head"><h2>Populaires</h2></div><div id="pop"></div>
         ${d.tracks.length > 5 ? `<button class="btn ghost sm" id="more-pop" style="margin:8px 0 0 2px">Voir plus</button>` : ""}</section>
-      ${albums.length ? shelf("Albums", albums.map((a) => albumCard(a, yearSub(a)))) : ""}
-      ${eps.length ? shelf("EP", eps.map((a) => albumCard(a, yearSub(a)))) : ""}
-      ${singles.length ? shelf("Singles", singles.map((a) => albumCard(a, yearSub(a)))) : ""}
+      ${discTabs.length ? `<section class="section">
+        <div class="sec-head"><h2>Discographie</h2><div class="disc-tabs">${discTabs.map(([k, l]) => `<button class="chip${k === "all" ? " on" : ""}" data-disc="${k}">${l}</button>`).join("")}</div></div>
+        <div class="shelf" id="disc">${disc.all.join("")}</div>
+      </section>` : ""}
       ${d.appears.length ? shelf("Apparaît sur", d.appears.map((a) => albumCard(a))) : ""}
     </div>`;
   const pop = $("#pop", el);
   const drawPop = () => {
-    pop.innerHTML = trackList(d.tracks.slice(0, expanded ? 30 : 5), { ctx, head: false, numbered: false, allIds, album: true });
+    pop.innerHTML = trackList(d.tracks.slice(0, expanded ? 30 : 5), { ctx, head: false, numbered: false, allIds, album: false, plays: true });
   };
   drawPop();
   $("#more-pop", el)?.addEventListener("click", (e) => {
@@ -605,6 +608,14 @@ export async function artist(el, [raw]) {
     e.target.textContent = expanded ? "Voir moins" : "Voir plus";
     drawPop();
     flushLists(pop);
+  });
+  const discBox = $("#disc", el);
+  if (discBox) el.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-disc]");
+    if (!chip) return;
+    $$(".disc-tabs .chip", el).forEach((c) => c.classList.toggle("on", c === chip));
+    discBox.innerHTML = disc[chip.dataset.disc].join("");
+    flushLists(discBox);
   });
   const openPhoto = () => coverDialog({ kind: "artist", id: d.name, query: d.name, title: `Photo de ${d.name}` });
   el.addEventListener("click", async (e) => {

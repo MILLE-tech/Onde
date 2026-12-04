@@ -41,6 +41,7 @@ export function fmtRel(ts) {
   return dtf.format(new Date(ts * 1000));
 }
 export const plural = (n, one, many) => `${n.toLocaleString("fr")} ${n > 1 ? many : one}`;
+export const fmtNum = (n) => (n >= 1000000 ? `${(n / 1e6).toLocaleString("fr", { maximumFractionDigits: 1 })} M` : n >= 1000 ? `${Math.round(n / 1000).toLocaleString("fr")} k` : (n || 0).toLocaleString("fr"));
 
 export function hue(str) {
   let h = 0;

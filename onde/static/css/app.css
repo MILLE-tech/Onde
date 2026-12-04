@@ -370,6 +370,22 @@ img { display: block; }
 .hero-meta a:hover { text-decoration: underline; }
 .hero-meta .avatar { width: 24px; height: 24px; border-radius: 50%; overflow: hidden; }
 .hero-meta .muted { color: #ffffffb0; }
+
+/* --- en-tête artiste : photo pleine largeur, comme Spotify */
+.hero.banner { min-height: 400px; padding: 120px 32px 28px; }
+.hero.banner .hero-blur { display: none; }
+.hero.banner .hero-cover {
+  position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; z-index: 0;
+}
+.hero.banner .hero-cover img, .hero.banner .hero-cover .ph, .hero.banner .hero-cover .mosaic {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 18%;
+}
+.hero.banner::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(#00000042, transparent 34%), linear-gradient(transparent, #000000ba 86%);
+}
+.hero.banner .hero-info { position: relative; z-index: 1; }
+.disc-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .body { padding: 0 24px 32px; background: linear-gradient(color-mix(in srgb, var(--c) 32%, var(--panel)), var(--panel) 240px); }
 .actions { display: flex; align-items: center; gap: 22px; padding: 24px 0; }
 .actions .icon-btn { width: 40px; height: 40px; }
@@ -381,6 +397,9 @@ img { display: block; }
 .tl { --cols: 32px minmax(0, 4fr) minmax(0, 2.6fr) minmax(90px, 1.2fr) 36px 52px 36px; }
 .tl.no-album { --cols: 32px minmax(0, 1fr) 36px 52px 36px; }
 .tl.no-added { --cols: 32px minmax(0, 4fr) minmax(0, 2.6fr) 36px 52px 36px; }
+.tl.plays { --cols: 32px minmax(0, 4fr) minmax(0, 2.6fr) minmax(90px, 1fr) 36px 52px 36px; }
+.tl.plays.no-album { --cols: 32px minmax(0, 1fr) minmax(90px, 1fr) 36px 52px 36px; }
+.c-plays { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .tl.sortable { --cols: 32px minmax(0, 4fr) minmax(0, 2.6fr) minmax(90px, 1.2fr) 36px 52px 36px 24px; }
 .tl-head, .row { display: grid; grid-template-columns: var(--cols); gap: 14px; align-items: center; padding: 0 14px; }
 .tl-head {
@@ -889,7 +908,9 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   .grid .card { padding: 6px; }
   .card .fab { display: none; }
   .hero { flex-direction: column; align-items: flex-start; padding: calc(64px + var(--safe-t)) 16px 16px; min-height: 0; gap: 16px; }
+  .hero.banner { min-height: 340px; padding: calc(64px + var(--safe-t)) 16px 16px; }
   .hero-cover { width: min(62vw, 260px); align-self: center; }
+  .hero.banner .hero-cover { width: 100%; align-self: stretch; }
   .hero-title { font-size: 28px !important; margin: 2px 0 8px; letter-spacing: -.03em; }
   .hero-kind { display: none; }
   .body { padding: 0 16px 24px; }
@@ -900,7 +921,7 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   .tl.sortable { --cols: minmax(0, 1fr) 36px 28px; }
   .tl-head { display: none; }
   .row { padding: 0 2px; gap: 12px; height: 60px; }
-  .row .c-num, .row .c-album, .row .c-added, .row .c-like, .row .c-dur { display: none; }
+  .row .c-num, .row .c-album, .row .c-added, .row .c-like, .row .c-dur, .row .c-plays { display: none; }
   .tl.numbered .row .c-num { display: block; font-size: 14px; }
   .row .rc { width: 48px; height: 48px; }
   .row .more { opacity: 1; }
