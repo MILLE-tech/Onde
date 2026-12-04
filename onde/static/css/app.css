@@ -231,7 +231,7 @@ img { display: block; }
   display: flex; align-items: center; gap: 12px; transition: background .25s;
   border-radius: var(--radius) var(--radius) 0 0;
 }
-#topbar.solid { background: color-mix(in srgb, var(--c) 55%, #0a0a0e); }
+#topbar.solid { background: color-mix(in srgb, var(--c) 18%, transparent); backdrop-filter: blur(22px) saturate(1.5); -webkit-backdrop-filter: blur(22px) saturate(1.5); }
 .nav-arrows { display: flex; gap: 8px; }
 .top-title { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; pointer-events: none; }
 #topbar.titled .top-title { opacity: 1; transform: none; pointer-events: auto; }
@@ -819,7 +819,7 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
 
   /* mini-lecteur */
   #player {
-    position: fixed; left: 8px; right: 8px; bottom: calc(64px + var(--safe-b)); height: var(--player-h); z-index: 40;
+    position: fixed; left: 8px; right: 8px; bottom: calc(56px + var(--safe-b)); height: var(--player-h); z-index: 40;
     display: flex; align-items: center; padding: 0 8px 0 8px; gap: 8px; border-radius: 8px;
     background: color-mix(in srgb, var(--pc, #3b3355) 78%, #000); transition: background .5s;
     box-shadow: 0 8px 24px #0009;
@@ -844,11 +844,11 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
   #app:has(#player.remote) { grid-template-rows: none; }
 
   #tabbar {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 8px 0 calc(6px + var(--safe-b));
-    background: linear-gradient(transparent, #000000e8 40%);
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 4px 0 calc(4px + var(--safe-b));
+    background: linear-gradient(transparent, #000000d8 32%);
   }
-  #tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); padding-top: 18px; }
-  #tabbar a .ic { width: 24px; height: 24px; }
+  #tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--muted); padding-top: 8px; }
+  #tabbar a .ic { width: 23px; height: 23px; }
   #tabbar a.on { color: var(--text); }
 
   #queue-panel:not([hidden]) { position: fixed; inset: 0; z-index: 65; width: auto; border-radius: 0; padding: calc(16px + var(--safe-t)) 12px 24px 16px; }
