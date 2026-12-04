@@ -25,7 +25,7 @@ export function applyTheme() {
   root.dataset.mode = mode === "auto" ? (media.matches ? "light" : "dark") : mode;
   root.dataset.npstyle = localStorage.getItem(NPSTYLE_KEY) === "apple" ? "apple" : "spotify";
   let meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", root.dataset.mode === "light" ? "#f7f2e9" : "#08080b");
+  if (meta) meta.setAttribute("content", root.dataset.mode === "light" ? "#f4efe6" : "#161618");
 }
 
 export function mode() {

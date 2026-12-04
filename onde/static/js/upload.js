@@ -110,6 +110,40 @@ export function parseBatchLines(text) {
     .filter(Boolean);
 }
 
+/** Lecture d'un CSV (guillemets, virgules/points-virgules/tabulations) en lignes de champs. */
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  const pushField = () => { row.push(field.trim()); field = ""; };
+  const pushRow = () => { pushField(); if (row.some((f) => f)) rows.push(row); row = []; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false; }
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === "," || c === ";" || c === "\t") pushField();
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; pushRow(); }
+    else field += c;
+  }
+  if (field || row.length) pushRow();
+  return rows;
+}
+
+/** Titres d'un fichier .csv (export Spotify « Track Name »/« Artist Name(s) », ou liste maison) : requêtes de recherche. */
+export function csvQueries(text) {
+  const rows = parseCsv(String(text || ""));
+  if (!rows.length) return [];
+  const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const col = (names) => rows[0].findIndex((h) => names.some((n) => norm(h) === n || norm(h).startsWith(n)));
+  const t = col(["track name", "track", "titre", "title", "song", "morceau"]);
+  const a = col(["artist name", "artist", "artiste"]);
+  if (t >= 0) return rows.slice(1)
+    .map((r) => [a >= 0 ? r[a] : "", r[t]].filter(Boolean).join(" - ").trim())
+    .filter(Boolean);
+  return parseBatchLines(text);
+}
+
 const BATCH_CONCURRENCY = 3;   // titres téléchargés en parallèle (l'affichage reste dans l'ordre de la liste)
 const AUTO_RETRIES = 2;        // relances automatiques en cas de coupure réseau (pas sur une vraie erreur "introuvable")
 const RETRY_DELAY_MS = 1800;
@@ -313,15 +347,17 @@ export function renderImport(el, info) {
       <button class="btn white" type="submit">${icon("download")} Télécharger</button>
     </form>
     <details class="batch-import" id="batch-import">
-      <summary>${icon("list")} Importer une liste de musiques (playlist collée, une par ligne)</summary>
+      <summary>${icon("list")} Importer une liste de musiques (playlist collée, fichier .csv, une par ligne)</summary>
       <form class="url-form" id="batch-form" style="margin-top:12px">
         <textarea class="field" name="list" rows="6" placeholder="1. Manau – La Tribu de Dana&#10;2. Mylène Farmer – Désenchantée&#10;3. IAM – Je danse le Mia&#10;…" required></textarea>
         <div style="display:flex;gap:10px;width:100%;flex-wrap:wrap">
           <button class="btn white" type="submit">${icon("download")} Tout télécharger, dans l'ordre</button>
+          <button class="btn ghost sm" type="button" id="csv-pick">${icon("note")} Choisir un fichier .csv ou .txt</button>
+          <input type="file" id="csv-file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
           <button class="btn ghost sm" type="button" id="batch-cancel" hidden>${icon("close")} Annuler le reste</button>
         </div>
       </form>
-      <p class="dim" style="font-size:12px;margin:8px 0 0">Une musique par ligne, numérotée ou non (« Artiste – Titre » ou juste le titre). Loom les télécharge une par une, dans l'ordre de la liste, et les ajoute au fur et à mesure ci-dessous.</p>
+      <p class="dim" style="font-size:12px;margin:8px 0 0">Une musique par ligne, numérotée ou non (« Artiste – Titre » ou juste le titre). Loom les télécharge une par une, dans l'ordre de la liste, et les ajoute au fur et à mesure ci-dessous. Un fichier .csv marche aussi (export de playlist Spotify : colonnes « Track Name » et « Artist Name(s) »).</p>
       <form class="url-form" id="playlist-form" style="margin-top:14px">
         <input class="field" name="purl" type="text" placeholder="…ou colle un lien de playlist YouTube, SoundCloud, Deezer ou Spotify">
         <button class="btn" type="submit" id="playlist-go">${icon("link")} Charger la liste</button>
@@ -353,6 +389,18 @@ export function renderImport(el, info) {
     e.preventDefault();
     const list = e.target.list.value;
     if (importBatch(list)) e.target.reset();
+  });
+  const csvInput = $("#csv-file", el);
+  $("#csv-pick", el).addEventListener("click", () => csvInput.click());
+  csvInput.addEventListener("change", async () => {
+    const f = csvInput.files?.[0];
+    csvInput.value = "";
+    if (!f) return;
+    try {
+      const queries = csvQueries(await f.text());
+      if (queries.length) importBatch(queries.join("\n"));
+      else toast("Aucun titre trouvé dans ce fichier", { error: true });
+    } catch { toast("Impossible de lire ce fichier", { error: true }); }
   });
   const loadPlaylist = async (purl, form) => {
     const btn = $("#playlist-go", el);

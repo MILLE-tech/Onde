@@ -364,7 +364,7 @@ export async function settingsView(el) {
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
         ${ACCENTS.map(([id, label]) => `<button class="acc-sw" data-theme-accent="${id}" title="${label}" style="--sw:${ACCENT_HEX[id]}" aria-label="${label}"></button>`).join("")}
       </div>
-      <div class="sc-text" style="flex-basis:100%;margin-top:14px"><h3>Style d'interface</h3><p>Le look du lecteur plein écran (ce qui s'affiche quand tu tapes sur le titre en cours).</p></div>
+      <div class="sc-text" style="flex-basis:100%;margin-top:14px"><h3>Style d'interface</h3><p>Style Spotify (pochette en carte, fond dégradé) ou Apple Music (pochette ronde, fond flou, « Bonjour » plus grand, contrôles aérés). Tape sur le titre en cours pour voir le lecteur plein écran.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn sm" data-np-style="spotify">Style Spotify</button>
         <button class="btn sm" data-np-style="apple">Style Apple Music</button>

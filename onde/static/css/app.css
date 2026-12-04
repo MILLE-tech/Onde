@@ -632,6 +632,13 @@ kbd { background: var(--elev-2); border-radius: 4px; padding: 1px 6px; font: 600
 :root[data-npstyle="apple"] #np .np-main { background: #ffffff14; backdrop-filter: blur(24px) saturate(1.25); border-radius: 24px; padding: 20px; box-shadow: 0 24px 60px #00000080; }
 :root[data-npstyle="apple"] #np .np-art { border-radius: 16px; }
 :root[data-npstyle="apple"] #np .np-title { font-size: 28px; }
+/* Style Apple Music : toute l'interface (design « Relief doux », section .A du fichier Claude) */
+:root[data-npstyle="apple"] .greet { font-size: 32px; letter-spacing: -.03em; }
+:root[data-npstyle="apple"] .card .cv { border-radius: 14px; }
+:root[data-npstyle="apple"] .row .rc { border-radius: 10px; }
+:root[data-npstyle="apple"] .np-controls { justify-content: space-around; }
+:root[data-npstyle="apple"] .np-controls .play-btn.huge { background: none; box-shadow: none; color: var(--text); }
+:root[data-npstyle="apple"] .np-controls .play-btn.huge .ic { width: 40px; height: 40px; }
 #np {
   position: fixed; inset: 0; height: 100vh; height: 100dvh; z-index: 60; background: var(--bg); color: var(--text);
   animation: np-in .32s var(--ease);
