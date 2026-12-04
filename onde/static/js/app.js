@@ -740,6 +740,15 @@ bus.addEventListener("playlists", () => renderSidebar());
     const t = e.detail;
     if (t && t.id != null) player.playList([t.id], 0, { key: `album:${t.albumId}`, label: t.album || t.title, href: t.albumId != null ? `#/album/${t.albumId}` : "#/", kind: "l'album" });
   });
+  bus.addEventListener("play-net", (e) => {
+    const t = e.detail || {};
+    const q = [t.artist, t.title].filter(Boolean).join(" ") || t.title || "";
+    if (!q) return;
+    const id = `net:${q}`;
+    trackCache.set(id, { id, title: t.title || q, artist: t.artist || "", album: "Recherche internet", cover: t.thumb || t.cover || "", albumId: null, duration: t.duration || 0 });
+    unlockAudio();
+    player.playList([id], 0, { key: id, label: "Recherche internet", href: "#/search", kind: "la recherche internet" });
+  });
 bus.addEventListener("library", async () => {
   renderSidebar();
   if (player.hasTrack) {
