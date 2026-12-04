@@ -224,10 +224,14 @@ def mixes(limit: int = 8) -> list[dict]:
     wk = [by_id[i] for i in weekly() if i in by_id]
     if len(wk) >= 8:
         out.append(_mix_card("weekly", "Découvertes de la semaine", wk, "Rien que pour toi, renouvelé chaque lundi"))
+    month = time.time() - 30 * 86400
+    rep = [by_id[tid] for tid, n in _user_plays(month) if n >= 2 and tid in by_id][:60]
+    if len(rep) >= 5:
+        out.append(_mix_card("onrepeat", "En boucle en ce moment", rep, "Tes titres du moment"))
     ly = [by_id[i] for i in last_year() if i in by_id]
     if len(ly) >= 5:
         out.append(_mix_card("lastyear", "Il y a un an", ly, "Ce que tu écoutais à la même période l'an dernier"))
-    for a in top_artists():
+    for a in top_artists(4):
         na = db.norm(a)
         pool = [r for r in rows if r["artist"] == na or r["aartist"] == na]
         if len(pool) >= 3:
@@ -295,6 +299,10 @@ def mix_tracks(kind: str, arg: str = "", limit: int = 60) -> tuple[str, list[int
     elif kind == "forgotten":
         pool = [r for r in rows if r["liked"] and r["last"] < now - 30 * 86400]
         name, weight = "Favoris oubliés", (lambda r: 1.0)
+    elif kind == "onrepeat":
+        plays = {tid: n for tid, n in _user_plays(now - 30 * 86400)}
+        pool = [r for r in rows if plays.get(r["id"], 0) >= 2]
+        name, weight = "En boucle en ce moment", (lambda r: plays.get(r["id"], 1))
     elif kind == "classics":
         pool = [r for r in rows if r["plays"] >= 3]
         name, weight = "Tes classiques", (lambda r: r["plays"])

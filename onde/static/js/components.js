@@ -207,9 +207,9 @@ export function grid(cards) {
  * Grande grille (1 800 albums…) : les cartes sont ajoutées par paquets à l'approche du bas de l'écran,
  * comme les longues listes de titres. Remplace le contenu de `box`.
  */
-export function mountGrid(box, cards, first = 72, step = 96) {
-  if (cards.length <= first + step) { box.innerHTML = grid(cards); return; }
-  box.innerHTML = `<div class="grid">${cards.slice(0, first).join("")}</div>`;
+export function mountGrid(box, cards, first = 72, step = 96, cls = "grid") {
+  if (cards.length <= first + step) { box.innerHTML = cls === "grid" ? grid(cards) : `<div class="${cls}">${cards.join("")}</div>`; return; }
+  box.innerHTML = `<div class="${cls}">${cards.slice(0, first).join("")}</div>`;
   const g = box.firstElementChild;
   let at = first;
   const scroller = box.closest("#main") || null;
@@ -221,7 +221,7 @@ export function mountGrid(box, cards, first = 72, step = 96) {
   let io = null;
   const more = () => {
     if (!g.isConnected) { io?.disconnect(); return; }
-    g.insertAdjacentHTML("beforeend", cards.slice(at, at + step).join(""));
+    g.insertAdjacentHTML("beforeend", cards.slice(at, at + step).join(""));  // (g = le conteneur cls)
     at += step;
     if (at >= cards.length) { io?.disconnect(); sentinel.remove(); return; }
     requestAnimationFrame(() => { if (near()) more(); });

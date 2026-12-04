@@ -350,6 +350,24 @@ img { display: block; }
 .card:hover .fab, .card .fab.playing, .card:focus-within .fab { opacity: 1; transform: none; }
 .fab:hover { transform: scale(1.06) !important; background: #b4a0ff; }
 
+/* bibliothèque façon Spotify : liste de lignes (petite pochette, titre, sous-titre) */
+.lib-list { display: flex; flex-direction: column; gap: 2px; }
+.lib-row { position: relative; display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 8px; min-width: 0; }
+.lib-row:hover { background: var(--panel-2); }
+.lib-row .lr-cv { width: 56px; height: 56px; flex: none; border-radius: 6px; overflow: hidden; background: var(--elev); box-shadow: 0 6px 16px #00000059; }
+.lib-row.round .lr-cv { border-radius: 50%; }
+.lib-row .lr-cv img, .lib-row .lr-cv .ph, .lib-row .lr-cv .mosaic { width: 100%; height: 100%; object-fit: cover; }
+.lib-row .lr-body { flex: 1; min-width: 0; text-align: left; }
+.lib-row .lr-body::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.lib-row .t1 { font-weight: 700; font-size: 15px; }
+.lib-row .t2 { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.lib-row .fab {
+  position: relative; right: auto; bottom: auto; z-index: 2; width: 42px; height: 42px; flex: none; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px #0007;
+  opacity: 0; transform: none; transition: opacity .15s, background .15s;
+}
+.lib-row:hover .fab, .lib-row .fab.playing { opacity: 1; }
+
 /* placeholders de pochette */
 .ph {
   --h: 260; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;

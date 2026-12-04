@@ -4,7 +4,7 @@ import {
   $, $$, esc, enc, icon, fmtTime, fmtLong, fmtNum, plural, cover, coverImg, likedCover, greeting, hue, debounce, isTouch, storage,
 } from "./util.js";
 import {
-  trackList, albumCard, artistCard, playlistCard, likedCard, newPlaylistCard, shelf, grid, hero, actionBar, emptyState,
+  trackList, albumCard, artistCard, playlistCard, shelf, grid, hero, actionBar, emptyState,
   playlistCover, lists, flushLists, mixCard, mountGrid, filterBox, bindFilter,
 } from "./components.js";
 import { editAlbum, coverDialog, editPlaylist, deletePlaylist, download, playlistSubmenu, addToPlaylist, createPlaylist } from "./dialogs.js";
@@ -14,7 +14,7 @@ import { askTrack } from "./asks.js";
 import { publicBase, copy } from "./profiles.js";
 import { canImport, isAdmin, currentUser } from "./profiles.js";
 import { offline } from "./offline.js";
-import { smartCard, newSmartCard } from "./smart.js";
+import { smartCover } from "./smart.js";
 
 let page = null; // { setColor, setTopTitle, player, info }
 export function bindViews(ctx) { page = ctx; }
@@ -464,14 +464,39 @@ export async function library(el, [tab = "playlists"]) {
     }
     draw();
   };
+  // lignes façon Spotify : petite pochette, titre, sous-titre, bouton lecture au survol
+  const row = (href, cv, t1, t2, playKey = "", round = false) =>
+    `<div class="lib-row${round ? " round" : ""}">${cv}<a class="lr-body" href="${href}"><div class="t1 ell">${t1}</div><div class="t2 ell">${t2}</div></a>${
+      playKey ? `<button class="fab" data-play="${esc(playKey)}" aria-label="Lire">${icon("play")}</button>` : ""}</div>`;
+  const actionRow = (act, cv, t1, t2) =>
+    `<div class="lib-row">${cv}<button class="lr-body" data-act="${act}"><div class="t1 ell">${t1}</div><div class="t2 ell">${t2}</div></button></div>`;
   const draw = () => {
     const f = $("#lib-filter", el).value.trim().toLowerCase();
     const match = (s) => !f || s.toLowerCase().includes(f);
-    let cards;
-    if (tab === "albums") cards = items.filter((a) => match(`${a.name} ${a.artist}`)).map((a) => albumCard(a, a.single ? `Singles • ${esc(a.artist)}` : null));
-    else if (tab === "artists") cards = items.filter((a) => match(a.name)).map(artistCard);
-    else cards = [...(f ? [] : [likedCard(extra.liked), newPlaylistCard(), newSmartCard()]), ...items.filter((p) => match(p.name)).map(playlistCard), ...extra.smart.filter((p) => match(p.name)).map(smartCard)];
-    if (cards.length) mountGrid(body, cards);
+    const rows = [];
+    if (tab === "albums") {
+      for (const a of items.filter((a) => match(`${a.name} ${a.artist}`)))
+        rows.push(row(`#/album/${a.id}`, `<div class="lr-cv">${cover(a.cover, 96, a.name, "disc", a.name)}</div>`,
+          esc(a.name), `${a.single ? "Single" : "Album"} • ${esc(a.artist)}`, `album:${a.id}`));
+    } else if (tab === "artists") {
+      for (const a of items.filter((a) => match(a.name)))
+        rows.push(row(`#/artist/${enc(a.name)}`, `<div class="lr-cv">${cover(a.cover, 96, a.name, "user", a.name)}</div>`,
+          esc(a.name), "Artiste", `artist:${a.name}`, true));
+    } else {
+      if (!f) {
+        rows.push(row("#/liked", `<div class="lr-cv">${likedCover()}</div>`, "Titres likés", plural(extra.liked, "titre", "titres"), "liked"));
+        rows.push(actionRow("new-playlist", `<div class="lr-cv"><div class="ph" style="--h:250">${icon("plus")}</div></div>`, "Nouvelle playlist", "Crée ta sélection"));
+        rows.push(actionRow("new-smart", `<div class="lr-cv"><div class="ph" style="--h:200">${icon("sparkles")}</div></div>`, "Playlist intelligente", "Se remplit toute seule"));
+      }
+      for (const p of items.filter((p) => match(p.name)))
+        rows.push(row(`#/playlist/${p.id}`, `<div class="lr-cv">${playlistCover(p, 96)}</div>`, esc(p.name),
+          `Playlist • ${p.mine === false ? `De ${esc(p.ownerName)}` : p.members && p.members.length ? "Partagée" : plural(p.count, "titre", "titres")}`,
+          `playlist:${p.id}`));
+      for (const p of extra.smart.filter((p) => match(p.name)))
+        rows.push(row(`#/smart/${p.id}`, `<div class="lr-cv">${smartCover(p, 96)}</div>`, esc(p.name),
+          `Intelligente • ${plural(p.count, "titre", "titres")}`, `smart:${p.id}`));
+    }
+    if (rows.length) mountGrid(body, rows, 72, 96, "lib-list");
     else body.innerHTML = emptyState("", "Rien ici pour l'instant", tab === "playlists" ? "Crée ta première playlist." : "Importe de la musique pour remplir ta bibliothèque.");
   };
   $("#lib-sort", el).addEventListener("change", (e) => { sort = e.target.value; storage.set(sortKey, sort); load().catch(toastError); });
