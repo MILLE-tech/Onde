@@ -267,6 +267,7 @@ export async function search(el, [raw = ""]) {
 let netTracks = [];
 let netWants = [];
 let netArtists = [];
+let netCtx = null;  // contexte de lecture des titres du net (recherche, album…), surchargé par page
 
 async function renderNet(out, local, q, token, dP = null, wantsP = null, shownQ = "") {
   let d = null, wants = [];
@@ -274,6 +275,7 @@ async function renderNet(out, local, q, token, dP = null, wantsP = null, shownQ 
   catch { /* pas de réseau : pas de titres du net, la recherche locale reste là */ }
   if (token !== searchSeq) return;
   netWants = Array.isArray(wants) ? wants : [];
+  netCtx = null;
   const sec = $("#net", out);
   if (!sec) return;
   const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -322,8 +324,8 @@ function netRow(t) {
 }
 
 function playNet(start) {
-  page.player.playList(netTracks.map(cacheNetTrack), start,
-    { key: `search:${enc(netTracks[0]?.artist || "")}`, label: `Recherche « ${netTracks[0]?.artist || ""} »`, kind: "le net" });
+  const ctx = netCtx || { key: `search:${enc(netTracks[0]?.artist || "")}`, label: `Recherche « ${netTracks[0]?.artist || ""} »`, kind: "le net" };
+  page.player.playList(netTracks.map(cacheNetTrack), start, ctx);
 }
 
 function bindNetRows(out) {
@@ -695,9 +697,9 @@ export async function artist(el, [raw]) {
     const localNames = new Set(d.albums.map((a) => fold(a.name)));
     const fresh = (fiche?.albums || []).filter((a) => a.title && !localNames.has(fold(a.title)));
     if (fresh.length) {
-      d.netDisc = fresh.map(netAlbumCard);
-      d.netDiscAlbums = fresh.filter((a) => a.kind === "album").map(netAlbumCard);
-      d.netDiscSingles = fresh.filter((a) => a.kind !== "album").map(netAlbumCard);
+      d.netDisc = fresh.map((a) => netAlbumCard(a, d.name));
+      d.netDiscAlbums = fresh.filter((a) => a.kind === "album").map((a) => netAlbumCard(a, d.name));
+      d.netDiscSingles = fresh.filter((a) => a.kind !== "album").map((a) => netAlbumCard(a, d.name));
       const box = $("#disc", el);
       if (!box) {
         $(".body", el).insertAdjacentHTML("afterbegin", `<section class="section">
@@ -718,13 +720,15 @@ export async function artist(el, [raw]) {
 // Page d'un artiste absent de la bibliothèque : mêmes codes que Spotify (photo pleine largeur,
 // populaires, discographie Albums / Singles et EP, fans, Suivre), avec ses titres du net jouables
 // en direct et likables.
-const netAlbumCard = (a) => `<div class="card">
+// Carte d'un album du net : le clic ouvre une vraie page album (pochette, année, tracklist jouable)
+const netAlbumCard = (a, artistName = "") => `<div class="card">
   <div class="cv">${a.cover ? coverImg(a.cover, 384, a.title) : cover(null, 384, a.title, "note")}</div>
-  <a class="card-link" href="#/search/${enc(a.title)}"><div class="c1 ell">${esc(a.title)}</div></a>
+  <a class="card-link" href="#/net-album/${enc(a.artist || artistName || "")}/${enc(a.title)}"><div class="c1 ell">${esc(a.title)}</div></a>
   <div class="c2">${esc([a.year, a.label].filter(Boolean).join(" · "))}</div>
 </div>`;
 
 async function netArtist(el, name) {
+  netCtx = null;
   const key = `artist:${name}`;
   document.title = `${name} · Loom`;
   page.setColor(DEFAULT_C);
@@ -769,7 +773,7 @@ async function netArtist(el, name) {
         ${netTracks.length > 5 ? `<button class="btn ghost sm" id="more-pop" style="margin:8px 0 0 2px">Voir plus</button>` : ""}</section>
       ${discTabs.length ? `<section class="section">
         <div class="sec-head"><h2>Discographie</h2><div class="disc-tabs">${discTabs.map(([k, l]) => `<button class="chip${k === "all" ? " on" : ""}" data-disc="${k}">${l}</button>`).join("")}</div></div>
-        <div class="shelf" id="disc">${disc.all.map(netAlbumCard).join("")}</div>
+        <div class="shelf" id="disc">${disc.all.map((a) => netAlbumCard(a, name)).join("")}</div>
       </section>` : ""}
       ${netArtists.length ? shelf("Les fans aiment aussi", netArtists.map(netArtistCard)) : ""}
     </div>`;
@@ -791,7 +795,7 @@ async function netArtist(el, name) {
     const chip = e.target.closest("[data-disc]");
     if (!chip) return;
     $$(".disc-tabs .chip", el).forEach((c) => c.classList.toggle("on", c === chip));
-    discBox.innerHTML = disc[chip.dataset.disc].map(netAlbumCard).join("");
+    discBox.innerHTML = disc[chip.dataset.disc].map((a) => netAlbumCard(a, name)).join("");
   });
   $("#net-play", el)?.addEventListener("click", () => { if (netTracks.length) playNet(0); });
   $("#net-follow", el)?.addEventListener("click", async (e) => {
@@ -803,6 +807,52 @@ async function netArtist(el, name) {
       b.innerHTML = !on ? `${icon("check", "sm")} Suivi` : `${icon("plus", "sm")} Suivre`;
       toast(!on ? `Tu suis ${name} : ses nouveautés arriveront toutes seules` : `Tu ne suis plus ${name}`);
     } catch (err) { toastError(err); }
+  });
+  bindNetRows(el);
+}
+
+// Page d'un album du net (cliqué dans la discographie d'un artiste absent de la bibliothèque) :
+// pochette, année, label et tracklist jouable en direct, likable et téléchargeable titre par titre.
+export async function netAlbum(el, [artistEnc, titleEnc]) {
+  const artist = decodeURIComponent(artistEnc || "");
+  const title = decodeURIComponent(titleEnc || "");
+  document.title = `${title} · Loom`;
+  page.setColor(DEFAULT_C);
+  page.setTopTitle(title, `net-album:${artist}:${title}`);
+  const [album, wants] = await Promise.all([
+    api.get(`/api/meta/album?artist=${enc(artist)}&title=${enc(title)}`).catch(() => null),
+    api.get("/api/net/wants").catch(() => []),
+  ]);
+  netWants = Array.isArray(wants) ? wants : [];
+  if (!album?.name) {
+    el.innerHTML = `<div class="body">${emptyState("search", "Album introuvable", "Impossible de retrouver cet album sur le net — réessaie depuis la page de l'artiste.")}</div>`;
+    return;
+  }
+  netTracks = album.tracks || [];
+  netCtx = { key: `net-album:${artist}:${title}`, label: album.name, kind: "l'album du net" };
+  const kindLabel = album.kind === "ep" ? "EP" : album.kind === "single" ? "Single" : "Album";
+  el.innerHTML = `
+    ${hero({
+      kind: kindLabel, title: album.name, banner: true, metaTop: true,
+      coverHtml: album.cover ? coverImg(album.cover, 384, album.name) : cover(null, 384, album.name, "note"),
+      meta: `<span>${esc(album.artist || artist)}</span>${album.year ? `<span class="sep"></span><span>${esc(album.year)}</span>` : ""}${album.label ? `<span class="sep"></span><span class="muted">${esc(album.label)}</span>` : ""}${netTracks.length ? `<span class="sep"></span><span>${plural(netTracks.length, "titre", "titres")}</span>` : ""}`,
+    })}
+    <div class="body">
+      <div class="actions">
+        <button class="play-btn accent xl" id="net-play" aria-label="Lecture"${netTracks.length ? "" : " disabled"}>${icon("play")}</button>
+        ${canImport() && netTracks.length ? `<button class="btn sm" id="net-dl" title="Télécharger tous les titres de l'album dans la bibliothèque">${icon("download", "sm")} Télécharger l'album</button>` : ""}
+      </div>
+      <section class="section">${netTracks.length
+        ? `<div class="tl no-album no-added">${netTracks.map(netRow).join("")}</div>`
+        : emptyState("search", "Aucun titre", "La tracklist de cet album n'a pas pu être récupérée.")}</section>
+    </div>`;
+  $("#net-play", el)?.addEventListener("click", () => { if (netTracks.length) playNet(0); });
+  $("#net-dl", el)?.addEventListener("click", async () => {
+    toast(`« ${album.name} » va être téléchargé (${plural(netTracks.length, "titre", "titres")})`);
+    for (const t of netTracks) {
+      try { await api.post("/api/net/want", { action: "download", title: t.title, artist: t.artist }); }
+      catch { /* on continue avec les titres suivants */ }
+    }
   });
   bindNetRows(el);
 }

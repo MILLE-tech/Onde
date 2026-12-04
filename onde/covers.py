@@ -283,7 +283,7 @@ def net_artist(name: str) -> dict:
                     kind = "album"
                 albums.append({
                     "title": r.get("title") or "", "cover": r.get("cover_big") or r.get("cover_medium") or "",
-                    "year": (r.get("release_date") or "")[:4], "kind": kind,
+                    "year": (r.get("release_date") or "")[:4], "kind": kind, "id": r.get("id") or 0,
                 })
             try:
                 top = deezer_api(f"https://api.deezer.com/artist/{int(best['id'])}/top?limit=12")
@@ -308,6 +308,51 @@ def net_artist(name: str) -> dict:
                 _net_artist_cache.clear()
         _net_artist_cache[key] = (now, out)
     return out
+
+
+def net_album(artist: str, title: str) -> dict:
+    """Fiche d'un album du net (Deezer) : pochette, année, label et tracklist — pour la page d'un
+    album cliqué dans la discographie d'un artiste absent de la bibliothèque. Réutilise la fiche de
+    l'artiste (déjà en cache) pour retrouver l'album par son titre, puis interroge /album/{id}.
+    Introuvable : dictionnaire vide (la page affiche un état vide au lieu de planter)."""
+    artist, title = (artist or "").strip(), (title or "").strip()
+    if not artist or not title:
+        return {}
+    fiche = net_artist(artist)
+    target, best, best_score = db.norm(title), None, 0.0
+    for a in fiche.get("albums") or []:
+        if not a.get("id"):
+            continue
+        n = db.norm(a.get("title") or "")
+        score = 1.0 if n == target else difflib.SequenceMatcher(None, n, target).ratio()
+        if score > best_score:
+            best, best_score = a, score
+    if not best or best_score < 0.8:
+        return {}
+    try:
+        data = deezer_api(f"https://api.deezer.com/album/{int(best['id'])}")
+    except Exception as exc:
+        log.info("fiche album net indisponible pour %s : %s", title, exc)
+        return {}
+    if not isinstance(data, dict) or not data.get("title"):
+        return {}
+    name = data.get("title") or best.get("title") or title
+    who = (data.get("artist") or {}).get("name") or artist
+    genres = data.get("genres") if isinstance(data.get("genres"), dict) else {}
+    tracks = [{
+        "source": "Deezer", "title": t.get("title") or "", "artist": (t.get("artist") or {}).get("name") or who,
+        "album": name, "albumArtist": who, "year": (data.get("release_date") or "")[:4],
+        "genre": ((genres.get("data") or [{}])[0].get("name") or ""),
+        "trackNo": t.get("track_position"), "discNo": t.get("disk_number"),
+        "duration": t.get("duration") or 0, "preview": t.get("preview") or "",
+        "thumb": (t.get("album") or {}).get("cover_medium") or data.get("cover_medium") or best.get("cover") or "",
+        "cover": data.get("cover_xl") or best.get("cover") or "",
+    } for t in ((data.get("tracks") or {}).get("data") or []) if isinstance(t, dict) and t.get("title")]
+    return {
+        "name": name, "artist": who, "cover": data.get("cover_xl") or best.get("cover") or "",
+        "year": (data.get("release_date") or "")[:4], "label": data.get("label") or "",
+        "kind": best.get("kind") or "album", "tracks": tracks,
+    }
 
 
 def find_artist_image(name: str) -> str | None:

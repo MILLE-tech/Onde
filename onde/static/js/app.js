@@ -13,7 +13,7 @@ import { offline, autoOffline } from "./offline.js";
 import { startPrefetch } from "./prefetch.js";
 import { bindDownloads, downloadsView, offlineNotice, hrefOf } from "./downloads.js";
 import { bindSmart, smartView, openSmartEditor, smartCover } from "./smart.js";
-import { bindViews, home, search, library, album, artist, playlist, liked, tracks, genre, importView, jamView } from "./views.js";
+import { bindViews, home, search, library, album, artist, netAlbum, playlist, liked, tracks, genre, importView, jamView } from "./views.js";
 import { bindViews2, stats, wrapped, settingsView } from "./views2.js";
 import { asksView } from "./asks.js";
 import { showWhatsNew } from "./whatsnew.js";
@@ -52,6 +52,7 @@ const routes = [
   [/^\/jam$/, jamView, "jam"],
   [/^\/album\/(\d+)$/, album, "album"],
   [/^\/artist\/(.+)$/, artist, "artist"],
+  [/^\/net-album\/(.+)\/(.+)$/, netAlbum, "net-album"],
   [/^\/playlist\/(\d+)$/, playlist, "playlist"],
   [/^\/liked$/, liked, "liked"],
   [/^\/tracks$/, tracks, "tracks"],

@@ -233,3 +233,36 @@ def test_net_artist_inconnu_reste_vide(http):
     covers._net_artist_cache.clear()
     http.routes["https://api.deezer.com/search/artist"] = httpx.Response(200, json={"data": []})
     assert covers.net_artist("artiste totalement inconnu") == {}
+
+
+def test_net_album_renvoie_la_tracklist(http, monkeypatch):
+    """Un album du net cliqué dans la discographie ouvre une vraie page : fiche + titres jouables."""
+    monkeypatch.setattr(covers, "net_artist", lambda name: {"name": name, "albums": [
+        {"title": "So Close to What", "cover": "https://img.example.com/c.jpg", "year": "2025", "kind": "album", "id": 123},
+        {"title": "Titre qui n'a rien à voir", "cover": "", "year": "2024", "kind": "single", "id": 9},
+    ]})
+    http.routes["https://api.deezer.com/album/123"] = httpx.Response(200, json={
+        "title": "So Close to What", "label": "RCA", "release_date": "2025-02-21",
+        "cover_xl": "https://img.example.com/xl.jpg", "artist": {"name": "Tate McRae"},
+        "genres": {"data": [{"name": "Pop"}]},
+        "tracks": {"data": [
+            {"title": "Sports car", "duration": 178, "preview": "https://p.example/1.mp3",
+             "track_position": 3, "disk_number": 1, "artist": {"name": "Tate McRae"},
+             "album": {"cover_medium": "https://img.example.com/m.jpg"}},
+            {"title": "It's ok I'm ok", "duration": 165, "preview": "", "track_position": 4,
+             "disk_number": 1, "artist": {"name": "Tate McRae"}},
+        ]},
+    })
+    out = covers.net_album("Tate McRae", "so close to what")
+    assert out["name"] == "So Close to What"
+    assert out["artist"] == "Tate McRae" and out["year"] == "2025" and out["label"] == "RCA"
+    assert out["kind"] == "album" and out["cover"] == "https://img.example.com/xl.jpg"
+    assert [t["title"] for t in out["tracks"]] == ["Sports car", "It's ok I'm ok"]
+    assert out["tracks"][0]["preview"] == "https://p.example/1.mp3"
+    assert out["tracks"][0]["album"] == "So Close to What"
+
+
+def test_net_album_inconnu_reste_vide(http, monkeypatch):
+    monkeypatch.setattr(covers, "net_artist", lambda name: {"name": name, "albums": []})
+    assert covers.net_album("Personne", "Nulle part") == {}
+    assert covers.net_album("", "") == {}

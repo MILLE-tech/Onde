@@ -1598,6 +1598,11 @@ def meta_artist(q: str = ""):
     return covers.net_artist(q)
 
 
+@app.get("/api/meta/album")
+def meta_album(artist: str = "", title: str = ""):
+    return covers.net_album(artist, title)
+
+
 @app.get("/onde.crt", include_in_schema=False)
 @app.get("/onde-cert.pem", include_in_schema=False)
 def download_cert():
