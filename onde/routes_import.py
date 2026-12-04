@@ -8,11 +8,12 @@ from fastapi import APIRouter
 log = logging.getLogger("onde")
 import os
 import re
+import time
 import urllib.parse
 
 from fastapi import Body, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import config, downloader, library, net, notify, quota, users
 from .web import J, LocalAddress, _check_public_url, _text
@@ -142,6 +143,48 @@ def _notify_download(res: dict) -> dict:
     except Exception:
         log.exception("notification de téléchargement")
     return res
+
+
+# --------------------------------------------------------------------------- #
+# Recherche internet : lecture en direct (rien n'est téléchargé ni rangé)
+# --------------------------------------------------------------------------- #
+_net_streams: dict[str, tuple[float, str]] = {}   # requête -> (expire, url du flux)
+_NET_TTL = 1800.0
+
+
+@router.get("/api/net/audio")
+def net_audio(q: str = "", request: Request = None):
+    """Flux audio d'un titre trouvé sur le net : lu en direct, sans téléchargement."""
+    q = (q or "").strip()
+    if not q:
+        raise HTTPException(400, "Titre attendu")
+    now = time.time()
+    hit = _net_streams.get(q)
+    if not hit or hit[0] < now:
+        try:
+            res = downloader.resolve_stream(q)
+        except RuntimeError as exc:
+            raise HTTPException(400, str(exc))
+        except Exception as exc:
+            log.info("flux introuvable pour %r : %s", q, exc)
+            raise HTTPException(400, "Flux introuvable pour ce titre")
+        hit = _net_streams[q] = (now + _NET_TTL, res["url"])
+    url = hit[1]
+    headers = {}
+    rng = request.headers.get("range") if request is not None else None
+    if rng:
+        headers["Range"] = rng          # la barre de progression et le seek passent par là
+    resp = net.stream(url, read_timeout=30.0, headers=headers or None).__enter__()
+    keep = ("content-type", "content-length", "content-range", "accept-ranges")
+
+    def relay():
+        try:
+            yield from resp.iter_bytes(64 * 1024)
+        finally:
+            resp.close()
+
+    return StreamingResponse(relay(), status_code=resp.status_code,
+                             headers={k: v for k, v in resp.headers.items() if k.lower() in keep})
 
 
 @router.post("/api/import-url")
