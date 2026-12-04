@@ -167,3 +167,19 @@ def test_net_lyrics_not_found_and_offline(http, monkeypatch):
     monkeypatch.setattr(lyrics, "from_lrclib", lambda *a: (_ for _ in ()).throw(OSError("plus de réseau")))
     out = c.get("/api/net/lyrics", params={"title": "Introuvable"}).json()
     assert out["found"] is False and out["offline"] is True
+
+
+def test_net_spotify_title(http):
+    c = TestClient(main.app)
+    http.routes["https://open.spotify.com/oembed"] = httpx.Response(200, json={"title": "Shape of My Heart"})
+    r = c.get("/api/net/spotify-title", params={"url": "spotify:track:2Os2K1BhLWvSOnP2bBAsDz"})
+    assert r.json()["title"] == "Shape of My Heart"
+    r = c.get("/api/net/spotify-title", params={"url": "https://open.spotify.com/track/2Os2K1BhLWvSOnP2bBAsDz?si=abc"})
+    assert r.json()["title"] == "Shape of My Heart"
+    assert c.get("/api/net/spotify-title", params={"url": "https://youtube.com/watch?v=x"}).status_code == 400
+
+
+def test_net_spotify_title_unreachable(http):
+    c = TestClient(main.app)
+    r = c.get("/api/net/spotify-title", params={"url": "spotify:track:2Os2K1BhLWvSOnP2bBAsDz"})
+    assert r.status_code == 200 and r.json()["title"] == ""

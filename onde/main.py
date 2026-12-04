@@ -1413,6 +1413,21 @@ def net_lyrics(title: str, artist: str = "", duration: float = 0):
     return J({"found": True, **d} if d else lyrics._empty())
 
 
+@app.get("/api/net/spotify-title")
+def net_spotify_title(url: str):
+    """Nom d'un titre à partir d'un lien ou URI Spotify (oEmbed public), pour les imports CSV d'export Spotify."""
+    m = re.search(r"spotify:(?:track|album):[A-Za-z0-9]+"
+                  r"|open\.spotify\.com/(?:intl-[a-z-]+/)?(?:track|album)/[A-Za-z0-9]+", url or "", re.I)
+    if not m:
+        raise HTTPException(400, "Lien ou URI Spotify attendu")
+    q = urllib.parse.quote(m[0], safe="")
+    try:
+        d = net.get_json(f"https://open.spotify.com/oembed?url={q}")
+    except net.NetError:  # pas grave : la ligne sera simplement ignorée côté import
+        return J({"title": ""})
+    return J({"title": str(d.get("title") or "")})
+
+
 # ------------------------------------------------------------------ playlists
 @app.get("/api/playlists")
 def playlists():

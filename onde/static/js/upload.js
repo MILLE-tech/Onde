@@ -154,7 +154,7 @@ export async function csvQueries(text) {
       return artist ? `${artist} - ${title}` : title;
     })
     .filter(Boolean);
-  // pas de colonne titre : on tente de résoudre les URI Spotify (oEmbed public, sans compte)
+  // pas de colonne titre : on résout les URI Spotify côté serveur (oEmbed public de Spotify, sans compte)
   const uriCol = rows[0].findIndex((h) => REF_HEAD.test(norm(h)));
   const refOf = (r) => (String(r[uriCol >= 0 ? uriCol : 0] || "").match(/(?:spotify:(?:\w+:)?[A-Za-z0-9]{10,})|(?:https?:\/\/\S*open\.spotify\.com\S*)/i) || [])[0];
   if (uriCol >= 0) {
@@ -162,17 +162,21 @@ export async function csvQueries(text) {
       const ref = refOf(r);
       if (!ref) return "";
       try {
-        const d = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(ref)}`).then((x) => x.json());
+        const d = await api.get(`/api/net/spotify-title?url=${encodeURIComponent(ref)}`);
         if (!d?.title) return "";
         const artist = clean(a >= 0 ? r[a] : "");
         return artist ? `${artist} - ${d.title}` : d.title;
-      } catch { return ""; }  // hors ligne ou Spotify bloqué : ligne ignorée
+      } catch { return ""; }  // Spotify injoignable : ligne ignorée
     }));
     if (found.some(Boolean)) return found.filter(Boolean);
   }
-  // dernier recours : liste simple (sans la 1re ligne si le fichier ressemble à un CSV à en-tête)
+  // dernier recours : liste simple (sans la 1re ligne si le fichier ressemble à un CSV à en-tête,
+  // et sans les lignes à base d'URI non résolues, pas cherchables)
   const csvLike = rows.some((r) => r.length > 1);
-  return parseBatchLines(text).slice(csvLike ? 1 : 0).map((l) => clean(l.replace(/"/g, ""))).filter(Boolean);
+  return parseBatchLines(text).slice(csvLike ? 1 : 0)
+    .filter((l) => !/spotify:|open\.spotify\.com/i.test(l))
+    .map((l) => clean(l.replace(/"/g, "")))
+    .filter(Boolean);
 }
 
 const BATCH_CONCURRENCY = 3;   // titres téléchargés en parallèle (l'affichage reste dans l'ordre de la liste)
