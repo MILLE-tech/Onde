@@ -546,27 +546,39 @@ export async function album(el, [id]) {
       ${actionBar(key, `
         ${offline.supported ? "" : `<button class="icon-btn sm" data-act="dl" aria-label="Télécharger l'album" title="Télécharger l'album (.zip)">${icon("download-circle")}</button>`}
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
-      <div id="net-complete"></div>
       ${trackList(a.tracks, { ctx, album: false, cover: a.single, numbered: !a.single, discs: true })}
+      <div id="net-extra"></div>
       ${a.genres.length ? `<p class="dim" style="margin:20px 14px 0;font-size:13px">${a.genres.map(esc).join(" · ")}</p>` : ""}
       <div style="height:24px"></div>
       ${shelf(`Plus de ${a.artist}`, (a.more || []).filter((x) => !offline.active || offline.isSaved(`album:${x.id}`)).map((x) => albumCard(x, `${x.year || ""}${x.year ? " • " : ""}${x.single ? "Singles" : "Album"}`)), offline.active ? null : `#/artist/${enc(a.artist)}`)}
     </div>`;
   const openCover = () => coverDialog({ kind: "album", id: a.id, query, title: "Pochette de l'album" });
-  // album incomplet ? le net peut compléter (ex. un seul titre importé alors que l'album existe en ligne)
-  if (canImport() && !offline.active) {
-    api.get(`/api/meta/album?artist=${enc(a.artist)}&title=${enc(a.name)}`).then((net) => {
+  // album incomplet ? la suite de la tracklist arrive toute seule depuis le net (comme Spotify qui
+  // montre toujours l'album complet) : titres jouables en direct, ❤️ = téléchargé dans la bibliothèque.
+  if (canImport() && !offline.active && !a.single) {
+    api.get(`/api/meta/album?artist=${enc(a.artist)}&title=${enc(a.name)}`).then(async (net) => {
       if (!el.isConnected || !net?.tracks?.length) return;
       const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       const have = new Set(a.tracks.map((t) => fold(t.title)));
       const missing = net.tracks.filter((t) => t.title && !have.has(fold(t.title)));
       if (!missing.length) return;
-      const box = $("#net-complete", el);
+      const box = $("#net-extra", el);
       if (!box) return;
-      box.innerHTML = `<button class="btn ghost sm" data-act="complete" style="margin:10px 14px 0">${icon("download", "sm")} Compléter depuis le net · ${plural(missing.length, "titre manquant", "titres manquants")}</button>`;
-      box.addEventListener("click", async (e) => {
-        const btn = e.target.closest("[data-act='complete']");
-        if (!btn || btn.disabled) return;
+      netWants = await api.get("/api/net/wants").catch(() => []);
+      netTracks = missing;
+      netCtx = { key: `net-album:${a.artist}:${a.name}`, label: a.name, kind: "l'album du net" };
+      box.innerHTML = `
+        <section class="section">
+          <div class="sec-head"><h2>La suite, en direct du net</h2></div>
+          <p class="dim" style="margin:-4px 14px 10px;font-size:12.5px">Le reste de l'album, pas encore dans ta bibliothèque — écoute tout de suite, ❤️ = téléchargé.</p>
+          <div class="tl no-album no-added">${missing.map(netRow).join("")}</div>
+          <button class="btn ghost sm" id="net-dl-all" style="margin:10px 14px 0">${icon("download", "sm")} Tout télécharger (${missing.length})</button>
+        </section>`;
+      const cnt = $(".hero-meta span:last-of-type", el);
+      if (cnt) cnt.innerHTML = `${plural(a.count, "titre", "titres")}, <span class="muted">${fmtLong(a.dur)} · + ${plural(missing.length, "titre", "titres")} sur le net</span>`;
+      bindNetRows(box);
+      $("#net-dl-all", box)?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
         btn.disabled = true;
         btn.innerHTML = `${icon("check", "sm")} En route : ${plural(missing.length, "titre", "titres")} en téléchargement`;
         toast(`« ${a.name} » : ${plural(missing.length, "titre", "titres")} vont être téléchargés depuis le net`);
