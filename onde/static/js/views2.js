@@ -551,7 +551,7 @@ export async function settingsView(el) {
     const a = e.target.closest("[data-theme-accent]");
     if (a) { setAccent(a.dataset.themeAccent); markTheme(); return; }
     const st = e.target.closest("[data-np-style]");
-    if (st) { setNpStyle(st.dataset.npStyle); markTheme(); }
+    if (st) { setNpStyle(st.dataset.npStyle); markTheme(); page.refresh(); }  // l'accueil change de tête tout de suite
   });
   const lyrStatus = () => api.get("/api/lyrics/status").then((s) => {
     const box = $("[data-lyr-status]", el);

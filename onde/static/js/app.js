@@ -1,7 +1,7 @@
 // Loom — point d'entrée : routeur, lecteur, barre latérale, raccourcis.
 import { dev } from "./devhooks.js"; // en premier : la console (F7) note tout dès le chargement
 import { api, bus, trackCache, contextTracks, toggleLike, bindPageOwner, hasCachedPages, keptPage } from "./api.js";
-import { $, $$, esc, enc, icon, fmtTime, cover, likedCover, isMobile, storage } from "./util.js";
+import { $, $$, esc, enc, icon, fmtTime, cover, coverUrl, likedCover, isMobile, storage } from "./util.js";
 import { setMe, ensureTerms } from "./profiles.js";
 import { bindResume } from "./resume.js";
 import { bindJam, jamActive, onJam, openJam } from "./jam.js";
@@ -132,6 +132,7 @@ const router = {
     }
     // (barre du haut et contenu changent ENSEMBLE : avant, la barre bougeait pendant le chargement, puis la page sautait)
     document.body.classList.toggle("deep", !["home", "search", "library", "jam", "import", "stats", "downloads", "asks", "dashboard"].includes(name));
+    updateTopSearch(name);
     view.replaceChildren(el);
     el.classList.add("page-in");
     lastRender.offline = offline.active;
@@ -172,6 +173,13 @@ addEventListener("click", (e) => {
   }
 }, true);
 
+// pill de recherche centrée dans la barre du haut : façon Spotify desktop, seulement sur l'accueil
+// (et en style Spotify : le style Apple garde sa propre barre dans la page)
+function updateTopSearch(name) {
+  const pill = $("#top-search");
+  if (!pill) return;
+  pill.hidden = !(name === "home" && !isMobile() && document.documentElement.dataset.npstyle !== "apple");
+}
 function setColor(c) { main.style.setProperty("--c", c); }
 function setTopTitle(title, key = null) {
   topTitleKey = title ? key : null;
@@ -369,7 +377,13 @@ document.addEventListener("click", (e) => {
 }, true);
 
 // ======================================================================== barre de lecture
-const seekEls = $$(".p-seek");
+let pipWin = null; // fenêtre PiP du navigateur (mini-lecteur « sorti » de l'appli)
+// comme $$(sel), mais atteint aussi la fenêtre PiP quand elle est ouverte : les render* ci-dessous
+// habillent la carte dans la page ET la fenêtre toujours-visible en même temps
+const $$P = (sel) => pipWin && !pipWin.closed
+  ? [...$$(sel), ...pipWin.document.querySelectorAll(sel)]
+  : [...$$(sel)];
+const seekEls = () => $$P(".p-seek");
 const volEl = $(".p-vol");
 let seeking = false;
 
@@ -380,12 +394,15 @@ function renderTrack() {
     el.textContent = t ? t.title : "";
     if (el.tagName === "A") el.href = t ? `#/album/${t.albumId}` : "#/";
   });
-  $$(".p-artist").forEach((el) => { el.innerHTML = t ? artistLinks(t) : ""; });
-  $$(".p-cover").forEach((el) => {
+  $$P(".p-artist").forEach((el) => { el.innerHTML = t ? artistLinks(t) : ""; });
+  $$P(".p-cover").forEach((el) => {
     const big = el.closest(".np-art");
     const blur = el.classList.contains("np-blur");
-    el.innerHTML = t ? cover(t.cover, big ? 768 : blur ? 96 : 96, t.album, "note") : "";
+    const pip = el.classList.contains("pip-art");
+    el.innerHTML = t ? cover(t.cover, big ? 768 : pip ? 512 : 96, t.album, "note") : "";
   });
+  if (!t && !pipEl.hidden) pipEl.hidden = true; // plus de lecture : le mini-lecteur se range
+  else if (t && pipEl.hidden && storage.get("onde.pip", "0") === "1") { pipEl.hidden = false; $(".p-pip")?.classList.add("on"); }
   const c = t?.color || "#3b3355";
   np.style.setProperty("--c", c);
   playerEl.style.setProperty("--pc", c);
@@ -396,6 +413,8 @@ function renderTrack() {
     srcA.href = src?.href || (t ? `#/album/${t.albumId}` : "#/");
     srcA.previousElementSibling.textContent = src?.kind ? `Lecture depuis ${src.kind}` : "Lecture en cours";
   }
+  pipLoadCover(t);
+  pipDraw();
   renderLike();
   markPlaying();
   if (t && !player.paused) document.title = `${t.title} • ${t.artist}`;
@@ -417,7 +436,7 @@ $(".np-next")?.addEventListener("click", (e) => {
 });
 function renderLike() {
   const t = player.current;
-  $$(".p-like").forEach((b) => {
+  $$P(".p-like").forEach((b) => {
     b.classList.toggle("on", !!t?.liked);
     b.innerHTML = icon(t?.liked ? "heart-fill" : "heart");
     b.setAttribute("aria-label", t?.liked ? "Retirer des titres likés" : "Liker");
@@ -449,11 +468,11 @@ function markPlaying() {
     if (on && !eq) holder.insertAdjacentHTML("beforeend", `<span class="cv-eq eq"><i></i><i></i><i></i></span>`);
     if (!on && eq) eq.remove();
   });
-  $$(".eq").forEach((e) => e.classList.toggle("paused", player.paused));
+  $$P(".eq").forEach((e) => e.classList.toggle("paused", player.paused));
 }
 function renderState() {
   const paused = player.paused;
-  $$(".p-play").forEach((b) => {
+  $$P(".p-play").forEach((b) => {
     b.innerHTML = icon(paused ? "play" : "pause");
     b.setAttribute("aria-label", paused ? "Lecture" : "Pause");
   });
@@ -464,9 +483,9 @@ function renderState() {
     const want = on ? "pause" : "play";
     if (b.dataset.icon !== want) { b.innerHTML = icon(want); b.dataset.icon = want; }
   });
-  $$(".p-shuffle").forEach((b) => b.classList.toggle("on", player.shuffle));
+  $$P(".p-shuffle").forEach((b) => b.classList.toggle("on", player.shuffle));
   $$(".p-smart").forEach((b) => b.classList.toggle("on", player.smart));
-  $$(".p-repeat").forEach((b) => {
+  $$P(".p-repeat").forEach((b) => {
     b.classList.toggle("on", player.repeat !== "off");
     b.innerHTML = icon(player.repeat === "one" ? "repeat-one" : "repeat");
     b.title = { off: "Répéter", all: "Répéter tout", one: "Répéter le titre" }[player.repeat];
@@ -474,22 +493,23 @@ function renderState() {
   const remote = player.mode === "pi";
   const wireless = !remote && (cast.airplayOn || cast.remoteOn);
   playerEl.classList.toggle("remote", remote);
-  $$(".p-device").forEach((b) => b.classList.toggle("on", remote || wireless));
-  $$(".p-device-name").forEach((s) => { s.textContent = remote ? "Raspberry Pi" : cast.airplayOn ? "AirPlay" : cast.remoteOn ? "Chromecast" : "Ce navigateur"; });
-  $$(".eq").forEach((e) => e.classList.toggle("paused", paused));
+  $$P(".p-device").forEach((b) => b.classList.toggle("on", remote || wireless));
+  $$P(".p-device-name").forEach((s) => { s.textContent = remote ? "Raspberry Pi" : cast.airplayOn ? "AirPlay" : cast.remoteOn ? "Chromecast" : "Ce navigateur"; });
+  $$P(".eq").forEach((e) => e.classList.toggle("paused", paused));
   const t = player.current;
   document.title = t && !paused ? `${t.title} • ${t.artist}` : pageTitle;
-  $$(".p-prev, .p-next").forEach((b) => { b.disabled = !player.hasTrack; });
+  $$P(".p-prev, .p-next").forEach((b) => { b.disabled = !player.hasTrack; });
 }
 function renderTime() {
   const pos = player.position;
   const dur = player.duration;
   const pct = dur ? Math.min(100, (pos / dur) * 100) : 0;
   if (!seeking) {
-    seekEls.forEach((s) => { s.value = Math.round(pct * 10); s.style.setProperty("--p", `${pct}%`); });
-    $$(".p-cur").forEach((el) => { el.textContent = fmtTime(pos); });
+    seekEls().forEach((s) => { s.value = Math.round(pct * 10); s.style.setProperty("--p", `${pct}%`); });
+    $$P(".p-cur").forEach((el) => { el.textContent = fmtTime(pos); });
   }
-  $$(".p-dur").forEach((el) => { el.textContent = fmtTime(dur); });
+  $$P(".p-dur").forEach((el) => { el.textContent = fmtTime(dur); });
+  pipDraw();
   const bar = $(".p-bar");
   if (bar) bar.style.width = `${pct}%`;
 }
@@ -508,13 +528,13 @@ player.addEventListener("queue", () => { if (!queuePanel.hidden) renderQueueInto
 player.addEventListener("problem", (e) => toast(e.detail, { error: true }));
 setInterval(() => { if (!player.paused && !document.hidden) renderTime(); }, 250);
 
-seekEls.forEach((s) => {
+const bindSeek = (s) => {
   s.addEventListener("pointerdown", () => { seeking = true; s.classList.add("drag"); });
   s.addEventListener("input", () => {
     seeking = true;
     const pct = s.value / 10;
     s.style.setProperty("--p", `${pct}%`);
-    $$(".p-cur").forEach((el) => { el.textContent = fmtTime((pct / 100) * player.duration); });
+    $$P(".p-cur").forEach((el) => { el.textContent = fmtTime((pct / 100) * player.duration); });
   });
   s.addEventListener("change", () => {
     player.seek((s.value / 1000) * player.duration);
@@ -525,28 +545,233 @@ seekEls.forEach((s) => {
   s.addEventListener("pointerup", endDrag);
   s.addEventListener("pointercancel", endDrag);
   s.addEventListener("blur", endDrag);
-});
+};
+$$(".p-seek").forEach(bindSeek);
 volEl.addEventListener("input", () => player.setVolume(volEl.value / 100));
 volEl.addEventListener("wheel", (e) => { e.preventDefault(); player.setVolume(player.volume + (e.deltaY < 0 ? 0.05 : -0.05)); }, { passive: false });
 $(".p-mute").addEventListener("click", () => player.toggleMute());
-$$(".p-play").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); unlocked = true; player.toggle(); }));
-$$(".p-next").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.next(); }));
-$$(".p-prev").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.prev(); }));
-$$(".p-shuffle").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleShuffle(); }));
-$$(".p-smart").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleSmart(); }));
-$$(".p-repeat").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.cycleRepeat(); }));
-$$(".p-like").forEach((b) => b.addEventListener("click", async (e) => {
+// commandes du lecteur : branchées sur le document principal ET sur la fenêtre PiP (clone)
+function bindControls(doc) {
+  const $$D = (sel) => doc.querySelectorAll(sel);
+  $$D(".p-play").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); unlocked = true; player.toggle(); }));
+  $$D(".p-next").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.next(); }));
+  $$D(".p-prev").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.prev(); }));
+  $$D(".p-shuffle").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleShuffle(); }));
+  $$D(".p-smart").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleSmart(); }));
+  $$D(".p-repeat").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.cycleRepeat(); }));
+  $$D(".p-like").forEach((b) => b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!player.current) return;
+    try { const on = await toggleLike(player.currentId); toast(on ? "Ajouté aux titres likés" : "Retiré des titres likés"); } catch (err) { toastError(err); }
+  }));
+  $$D(".p-queue, .np-queue-btn").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (b.classList.contains("np-queue-btn") && phoneNP()) { scrollNP("#np-queue"); return; }
+    toggleQueue();
+  }));
+  $$D(".p-device").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); deviceMenu(b); }));
+  $$D(".p-open").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openNP(); }));
+}
+bindControls(document);
+
+// ======================================================================== mini-lecteur (PiP)
+const pipEl = $("#pip");
+let pipDrag = null;
+function togglePip(force) {
+  const show = force ?? pipEl.hidden;
+  if (show && !player.hasTrack) { toast("Lance un titre d'abord : le mini-lecteur suit la lecture"); return; }
+  pipEl.hidden = !show;
+  $(".p-pip")?.classList.toggle("on", show);
+  if (show) storage.set("onde.pip", "1"); else storage.set("onde.pip", "0");
+}
+$(".p-pip")?.addEventListener("click", (e) => {
   e.stopPropagation();
-  if (!player.current) return;
-  try { const on = await toggleLike(player.currentId); toast(on ? "Ajouté aux titres likés" : "Retiré des titres likés"); } catch (err) { toastError(err); }
-}));
-$$(".p-queue, .np-queue-btn").forEach((b) => b.addEventListener("click", (e) => {
-  e.stopPropagation();
-  if (b.classList.contains("np-queue-btn") && phoneNP()) { scrollNP("#np-queue"); return; }
-  toggleQueue();
-}));
-$$(".p-device").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); deviceMenu(b); }));
-$$(".p-open").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openNP(); }));
+  if (document.pictureInPictureElement) { document.exitPictureInPicture().catch(() => {}); return; }
+  if (pipWin && !pipWin.closed) { pipWin.close(); return; } // déjà sorti : on le rentre
+  if (player.hasTrack && "requestPictureInPicture" in HTMLVideoElement.prototype) { popoutPip(); return; }
+  togglePip();
+});
+$(".pip-close", pipEl)?.addEventListener("click", () => togglePip(false));
+// « sortir de l'appli » : fenêtre vidéo PiP du navigateur (le mécanisme de YouTube) — toujours
+// au-dessus, même Loom réduit ou devant une autre appli. On y dessine pochette, titre, artiste et
+// progression sur un canvas ; les boutons play/pause/next/prev de la fenêtre parlent au lecteur
+// via Media Session. (L'API Document PiP est gardée en secours pour les navigateurs sans vidéo PiP.)
+const pipVideo = $("#pip-video");
+let pipCanvas = null, pipCtx = null, pipTmp = null, pipImg = null, pipImgKey = null, pipActive = false;
+
+function pipLoadCover(t) {
+  const key = t && t.cover ? t.cover : "";
+  if (pipImgKey === key) return;
+  pipImgKey = key;
+  pipImg = null;
+  if (!key) { pipDraw(); return; }
+  const img = new Image();
+  img.onload = () => { if (pipImgKey === key) { pipImg = img; pipDraw(); } };
+  img.src = coverUrl(key, 512);
+}
+
+function pipText(g, txt, x, y, max) {
+  if (g.measureText(txt).width <= max) { g.fillText(txt, x, y); return; }
+  while (txt.length > 1 && g.measureText(`${txt}…`).width > max) txt = txt.slice(0, -1);
+  g.fillText(`${txt}…`, x, y);
+}
+
+function pipDraw() {
+  if (!pipActive || !pipCtx) return;
+  const t = player.current;
+  const g = pipCtx, W = pipCanvas.width, H = pipCanvas.height;
+  const rr = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) { g.roundRect(x, y, w, h, r); return; } g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  // fond sombre + léger halo coloré de la pochette en bas (façon PiP Spotify)
+  g.fillStyle = "#17171a"; g.fillRect(0, 0, W, H);
+  if (pipImg && pipImg.complete && pipImg.naturalWidth) {
+    if (!pipTmp) { pipTmp = document.createElement("canvas"); pipTmp.width = 32; pipTmp.height = 32; }
+    pipTmp.getContext("2d").drawImage(pipImg, 0, 0, 32, 32);
+    g.save(); g.globalAlpha = .3;
+    g.drawImage(pipTmp, 0, H * .55, W, H * .45);
+    g.restore();
+  }
+  // grande pochette nette arrondie, ombre portée
+  const S = Math.round(W * .70), x = Math.round((W - S) / 2), y = Math.round(H * .075), r = 22;
+  if (pipImg && pipImg.complete && pipImg.naturalWidth) {
+    g.save();
+    g.shadowColor = "#000000cc"; g.shadowBlur = 44; g.shadowOffsetY = 18;
+    rr(x, y, S, S, r); g.fillStyle = "#151518"; g.fill();
+    g.restore();
+    g.save(); rr(x, y, S, S, r); g.clip(); g.drawImage(pipImg, x, y, S, S); g.restore();
+  } else {
+    rr(x, y, S, S, r); g.fillStyle = "#232327"; g.fill();
+  }
+  // titre + artiste sous la pochette
+  const ty = y + S + 82;
+  g.textAlign = "center";
+  g.fillStyle = "#fff"; g.font = "700 40px 'Segoe UI', system-ui, sans-serif";
+  pipText(g, t?.title || "", W / 2, ty, W - 90);
+  g.fillStyle = "#a7a7a7"; g.font = "500 26px 'Segoe UI', system-ui, sans-serif";
+  pipText(g, t?.artist || "", W / 2, ty + 46, W - 90);
+  // rangée du bas : ⏮ ▶ ⏭ + progression + cœur vert + file (calquée sur la référence)
+  const cy = H - 56, ic = "#c9c9c9";
+  const tri = (cx, dir) => { g.beginPath(); g.moveTo(cx + 9 * dir, cy - 12); g.lineTo(cx - 9 * dir, cy); g.lineTo(cx + 9 * dir, cy + 12); g.closePath(); g.fill(); };
+  // précédent : ◄ + barre
+  g.fillStyle = ic;
+  tri(W * .155, -1); g.fillRect(W * .155 + 10, cy - 12, 4, 24);
+  // play : cercle blanc + triangle noir
+  g.beginPath(); g.arc(W * .26, cy, 30, 0, 7); g.fillStyle = "#fff"; g.fill();
+  g.fillStyle = "#111"; tri(W * .26 + 4, 1);
+  // suivant : barre + ►
+  g.fillStyle = ic; g.fillRect(W * .375 - 14, cy - 12, 4, 24); tri(W * .375 - 2, 1);
+  // progression
+  const pct = player.duration ? Math.min(1, player.position / player.duration) : 0;
+  const bx = W * .44, bw = W * .34;
+  g.fillStyle = "#ffffff42"; g.fillRect(bx, cy - 3, bw, 6);
+  g.fillStyle = "#fff"; g.fillRect(bx, cy - 3, Math.max(6, bw * pct), 6);
+  // cœur vert (like) + file d'attente
+  const hx = W * .845, hy = cy;
+  g.fillStyle = "#1db954";
+  g.beginPath();
+  g.moveTo(hx, hy + 14);
+  g.bezierCurveTo(hx + 20, hy - 4, hx + 13, hy - 20, hx, hy - 8);
+  g.bezierCurveTo(hx - 13, hy - 20, hx - 20, hy - 4, hx, hy + 14);
+  g.fill();
+  g.strokeStyle = ic; g.lineWidth = 2.6; g.lineCap = "round";
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(W * .90, cy - 9 + i * 9); g.lineTo(W * .90 + 22, cy - 9 + i * 9); g.stroke(); }
+  // temps sous la barre
+  g.font = "500 21px 'Segoe UI', system-ui, sans-serif"; g.fillStyle = "#a7a7a7";
+  g.textAlign = "left"; g.fillText(fmtTime(player.position), bx, cy + 30);
+  g.textAlign = "right"; g.fillText(fmtTime(player.duration), bx + bw, cy + 30);
+}
+
+async function popoutPip() {
+  if (!player.hasTrack) return;
+  if (document.pictureInPictureElement) { await document.exitPictureInPicture().catch(() => {}); return; }
+  try {
+    if (!pipCanvas) {
+      pipCanvas = document.createElement("canvas");
+      pipCanvas.width = 640; pipCanvas.height = 760;
+      pipCtx = pipCanvas.getContext("2d");
+      pipVideo.srcObject = pipCanvas.captureStream(24);
+    }
+    pipActive = true;
+    pipLoadCover(player.current);
+    pipDraw();
+    await pipVideo.play().catch(() => {});
+    await pipVideo.requestPictureInPicture();
+    togglePip(false); // la carte dans la page se range : la fenêtre système prend le relais
+    for (const d of [80, 250, 600, 1200]) setTimeout(pipDraw, d); // premières images du flux
+  } catch (err) {
+    pipActive = false;
+    // repli : Document PiP (Chrome/Edge récents) si la vidéo PiP est refusée
+    if ("documentPictureInPicture" in window) return popoutDoc();
+    toast("Impossible d'ouvrir le mini-lecteur flottant ici");
+  }
+}
+
+// secours : fenêtre Document PiP (mêmes commandes que la carte, copiées dans la fenêtre)
+async function popoutDoc() {
+  try {
+    const w = await window.documentPictureInPicture.requestWindow({ width: 360, height: 470 });
+    pipWin = w;
+    w.document.title = "Loom — mini-lecteur";
+    for (const [k, v] of Object.entries(document.documentElement.dataset)) w.document.documentElement.dataset[k] = v;
+    document.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => w.document.head.append(el.cloneNode(true)));
+    const sym = document.querySelector("body > svg[aria-hidden]");
+    if (sym) w.document.body.append(sym.cloneNode(true));
+    const card = pipEl.cloneNode(true);
+    card.hidden = false;
+    card.classList.add("free");
+    card.querySelector(".pip-head")?.remove();
+    w.document.body.append(card);
+    w.document.body.style.margin = "0";
+    bindControls(w.document);
+    w.document.querySelectorAll(".p-seek").forEach(bindSeek);
+    renderTrack(); renderState(); renderTime();
+    w.addEventListener("pagehide", () => {
+      if (pipWin === w) pipWin = null;
+      renderState();
+      if (player.hasTrack) togglePip(true);
+    });
+  } catch { toast("Impossible d'ouvrir le mini-lecteur flottant ici"); }
+}
+
+pipVideo?.addEventListener("leavepictureinpicture", () => {
+  pipActive = false;
+  if (player.hasTrack) togglePip(true); // la carte revient dans la page
+});
+$(".pip-out", pipEl)?.addEventListener("click", (e) => { e.stopPropagation(); popoutPip(); });
+const openFromPip = (e) => { e.stopPropagation(); togglePip(false); openNP(); };
+$(".pip-stage", pipEl)?.addEventListener("click", openFromPip);
+$(".pip-stage", pipEl)?.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openFromPip(e); });
+// déplacement : poignée de points (la position est retenue d'une session à l'autre)
+$(".pip-head", pipEl)?.addEventListener("pointerdown", (e) => {
+  if (e.target.closest("button") || e.button !== 0) return;
+  pipDrag = { x: e.clientX, y: e.clientY, l: pipEl.offsetLeft, t: pipEl.offsetTop };
+  pipEl.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+pipEl.addEventListener("pointermove", (e) => {
+  if (!pipDrag) return;
+  const l = Math.min(innerWidth - pipEl.offsetWidth - 8, Math.max(8, pipDrag.l + e.clientX - pipDrag.x));
+  const t = Math.min(innerHeight - pipEl.offsetHeight - 8, Math.max(8, pipDrag.t + e.clientY - pipDrag.y));
+  pipEl.style.left = `${l}px`; pipEl.style.top = `${t}px`;
+  pipEl.style.right = "auto"; pipEl.style.bottom = "auto";
+});
+pipEl.addEventListener("pointerup", () => {
+  if (!pipDrag) return;
+  pipDrag = null;
+  storage.set("onde.pip.pos", `${pipEl.style.left}|${pipEl.style.top}`);
+});
+pipEl.addEventListener("pointercancel", () => { pipDrag = null; });
+// position retenue (si l'écran a rétréci, on ramène la carte dans le cadre)
+try {
+  const pos = storage.get("onde.pip.pos", "");
+  const [l, t] = String(pos).split("|");
+  if (l && t) {
+    pipEl.style.left = `${Math.min(parseInt(l, 10) || 8, Math.max(8, innerWidth - 348))}px`;
+    pipEl.style.top = `${Math.min(parseInt(t, 10) || 8, Math.max(8, innerHeight - 120))}px`;
+    pipEl.style.right = "auto"; pipEl.style.bottom = "auto";
+  }
+} catch { /* position par défaut */ }
+
+// ======================================================================== appareils
 playerEl.addEventListener("click", (e) => {
   if (isMobile() && !e.target.closest("button, a, input")) openNP();
 });

@@ -52,6 +52,19 @@ export async function home(el) {
   const baseColor = quick.find((q) => q.color)?.color || DEFAULT_C;
   page.setColor(baseColor);
   const qt = (q) => `<div class="qt" data-color="${esc(q.color || "")}"><div class="qt-cover">${q.cover}</div><a class="card-link qt-name ell" href="${q.href}">${esc(q.name)}</a><button class="fab" data-play="${esc(q.key)}" aria-label="Lire">${icon("play")}</button></div>`;
+  // deux styles d'accueil (Réglages → Style d'interface) : Spotify (salutation + tuiles) ou
+  // Apple Music (« Écouter maintenant », grande carte « Remis au premier plan », sections aérées)
+  const am = document.documentElement.dataset.npstyle === "apple";
+  const first = d.recentlyPlayed[0] || d.recentAlbums[0] || null;
+  const heroCard = am && (d.lastTrack || first) ? (() => {
+    const t = d.lastTrack;
+    const c = t ? cover(t.cover, 192, t.title, "disc") : cover(first.cover, 192, first.name, "disc");
+    const key = t ? `track:${t.id}` : `album:${first.id}`;
+    return `<a class="am-hero" href="${t ? `#/album/${t.albumId}` : `#/album/${first.id}`}" data-color="${esc((t || first).color || "")}">
+      <span class="am-cv">${c}</span>
+      <span class="am-tx"><small>Remis au premier plan</small><b class="ell">${esc(t ? t.title : first.name)}</b><span class="ell">${esc(t ? t.artist : first.artist)}</span></span>
+      <button class="fab" data-play="${esc(key)}" aria-label="Lire">${icon("play")}</button></a>`;
+  })() : "";
   // carte « Jam du soir » (statut en mémoire 30 s : changer d'onglet ne martèle pas l'API)
   if (!homeJam.ts || Date.now() - homeJam.ts > 30000) {
     try { const j = await api.get("/api/jam");
@@ -68,10 +81,16 @@ export async function home(el) {
     <span class="w-tx"><b>Tes sons de l'année</b><span>Ta saison musicale, chiffres à l'appui</span></span>
     <span class="w-go">${icon("next")}</span></a>`;
   const tabs = {
-    tout: () => `<div class="quick">${quick.map(qt).join("")}</div>
+    tout: () => am
+      ? `${heroCard}
+        ${shelf("Lancés récemment", [...d.recentlyPlayed, ...d.recentAlbums].slice(0, 12).map((a) => albumCard(a)))}
+        ${shelf("Fait pour toi", (d.mixes || []).map(mixCard))}
+        ${topTracks}
+        ${wrapped}`
+      : `<div class="quick">${quick.map(qt).join("")}</div>
       ${wrapped}
-      ${shelf("Tes mixes", (d.mixes || []).map(mixCard))}
-      ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)))}
+      ${shelf("Tes mixes", (d.mixes || []).map(mixCard), "#/library/playlists")}
+      ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)), "#/library/albums")}
       ${topTracks}`,
     musique: () => `${shelf("Ajoutés récemment", d.recentAlbums.map((a) => albumCard(a)), "#/library/albums")}
       ${shelf("Tes artistes", d.artists.map(artistCard), "#/library/artists")}
@@ -88,7 +107,10 @@ export async function home(el) {
   };
   const cur = tabs[storage.get("onde.homeTab", "tout")] ? storage.get("onde.homeTab", "tout") : "tout";
   el.innerHTML = `<div class="page">
-    <div class="sp-head"><a class="sp-av" href="#/settings" aria-label="Ton profil">${esc((currentUser().name || "L")[0].toUpperCase())}</a><a class="sp-search" href="#/search">${icon("search")}<span>Que veux-tu écouter ?</span></a></div>
+    ${am
+      ? `<div class="am-head"><h1 class="am-title">Écouter maintenant</h1><a class="sp-av" href="#/settings" aria-label="Réglages">${esc((currentUser().name || "L")[0].toUpperCase())}</a></div>`
+      : `<div class="sp-head"><a class="sp-av" href="#/settings" aria-label="Ton profil">${esc((currentUser().name || "L")[0].toUpperCase())}</a><a class="sp-search" href="#/search">${icon("search")}<span>Que veux-tu écouter ?</span></a></div>
+    <div class="sp-greet">${greeting()}</div>`}
     <div class="home-tabs">
       <button class="on" data-tab="tout">Tout</button>
       <button data-tab="musique">Musique</button>

@@ -3,6 +3,22 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.11": [
+    ["expand", "PiP : rendu calqué sur Spotify", "Fenêtre PiP sur fond sombre uni, pochette carrée centrée en haut, titre et artiste dessous, et en bas la rangée ⏮ ▶ ⏭ avec la barre de progression et le cœur vert — exactement comme la fenêtre Spotify."],
+  ],
+  "1.4.10": [
+    ["expand", "PiP redessiné : grand et propre", "Fenêtre PiP en format portrait comme Spotify : grande pochette nette aux coins arrondis sur fond flouté, gros titre, progression en bas. Et le bouton mini-lecteur ouvre directement la fenêtre (plus qu'un clic)."],
+  ],
+  "1.4.9": [
+    ["expand", "PiP : la fenêtre qui reste", "Le mini-lecteur sorti utilise maintenant la fenêtre PiP vidéo du navigateur (comme YouTube) : toujours au-dessus, même Loom réduit — pochette, titre, progression et boutons du système."],
+  ],
+  "1.4.8": [
+    ["expand", "Le mini-lecteur sort de l'appli", "Le bouton flèche de la carte PiP ouvre une vraie petite fenêtre du navigateur, toujours visible — même Loom réduit ou devant une autre appli (Chrome/Edge sur PC)."],
+  ],
+  "1.4.7": [
+    ["mini", "Spotify desktop au pixel près", "Pill de recherche centrée dans la barre du haut, sections d'accueil en grilles de cartes carrées avec « Tout afficher », sidebar et barre de lecture alignées sur la référence."],
+    ["expand", "Mini-lecteur flottant (PiP)", "Le nouveau bouton dans la barre de lecture ouvre une petite carte déplaçable : pochette sur fond flouté, titre, progression et commandes — sans quitter la page."],
+  ],
   "1.3.9": [
     ["user", "Playlists partagées", "Partage une playlist avec d'autres profils : ils y ajoutent, retirent et réordonnent des titres, tu gardes la main sur le reste."],
     ["chart", "Écoutes propres à chaque profil", "L'accueil, les mixes et les playlists intelligentes ne tiennent plus compte de ce qu'écoutent les autres profils."],

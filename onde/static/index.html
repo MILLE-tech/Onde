@@ -99,6 +99,7 @@
   <symbol id="i-select" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m8 12 3 3 5-6"/></g></symbol>
   <symbol id="i-qr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><path d="M14 14h2.5v2.5H14zM18.5 18.5H20.5V20.5H18.5zM14 19h2.5M19 14v2.5" stroke-linecap="round"/></g></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></g></symbol>
+  <symbol id="i-mini" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.5H21v7.5M21 3.5l-7 7"/><rect x="3" y="9" width="12" height="12" rx="2"/></g></symbol>
 </svg>
 
 <div id="app">
@@ -139,6 +140,8 @@
         <button class="round-btn" data-act="forward" aria-label="Suivant"><svg class="ic"><use href="#i-right"/></svg></button>
       </div>
       <div class="top-title" id="top-title"></div>
+      <!-- pill de recherche centrée (façon Spotify desktop, accueil en style Spotify) -->
+      <a id="top-search" href="#/search" hidden aria-label="Rechercher"><svg class="ic"><use href="#i-search"/></svg><span>Que souhaitez-vous écouter ou regarder ?</span></a>
       <a id="offline-bar" href="#/downloads" hidden role="status" title="Le Raspberry Pi n'est pas joignable : ta musique téléchargée reste disponible"><svg class="ic"><use href="#i-offline"/></svg><span>Hors connexion</span></a>
       <div class="top-actions">
         <a class="pill-btn hide-mobile import-only" href="#/import"><svg class="ic"><use href="#i-upload"/></svg><span>Importer</span></a>
@@ -178,6 +181,7 @@
       <button class="icon-btn p-lyrics hide-mobile" aria-label="Paroles" title="Paroles"><svg class="ic"><use href="#i-lyrics"/></svg></button>
       <button class="icon-btn p-sleep hide-mobile" aria-label="Minuterie de sommeil" title="Minuterie de sommeil"><svg class="ic"><use href="#i-moon"/></svg><span class="sleep-badge"></span></button>
       <button class="icon-btn p-queue" aria-label="File d'attente" title="File d'attente"><svg class="ic"><use href="#i-queue"/></svg></button>
+      <button class="icon-btn p-pip hide-mobile" aria-label="Mini-lecteur" title="Mini-lecteur flottant"><svg class="ic"><use href="#i-mini"/></svg></button>
       <button class="icon-btn p-device" aria-label="Appareil de lecture" title="Appareil de lecture"><svg class="ic"><use href="#i-device"/></svg></button>
       <div class="vol">
         <button class="icon-btn p-mute" aria-label="Couper le son"><svg class="ic"><use href="#i-volume"/></svg></button>
@@ -188,6 +192,39 @@
     <div class="mini-progress"><i class="p-bar"></i></div>
     <div class="pi-banner"><svg class="ic"><use href="#i-speaker"/></svg><span>Lecture sur le Raspberry Pi</span></div>
   </footer>
+
+  <!-- mini-lecteur flottant (PiP) : même cœur que la barre/le plein écran (classes p-*) -->
+  <section id="pip" hidden aria-label="Mini-lecteur">
+    <header class="pip-head">
+      <button class="icon-btn pip-out" aria-label="Sortir de l'appli (toujours visible)" title="Sortir de l'appli : reste visible même Loom réduit"><svg class="ic"><use href="#i-mini"/></svg></button>
+      <div class="pip-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></div>
+      <button class="icon-btn pip-close" aria-label="Fermer"><svg class="ic"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="pip-stage" role="button" tabindex="0" aria-label="Ouvrir le lecteur plein écran">
+      <span class="p-cover pip-blur" aria-hidden="true"></span>
+      <span class="p-cover pip-art"></span>
+    </div>
+    <div class="pip-meta">
+      <div class="p-title pip-title"></div>
+      <div class="p-artist pip-artist"></div>
+    </div>
+    <div class="pip-progress">
+      <span class="p-cur">0:00</span>
+      <input class="slider p-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position">
+      <span class="p-dur">0:00</span>
+    </div>
+    <div class="pip-controls">
+      <div class="pip-btns">
+        <button class="icon-btn p-prev" aria-label="Précédent"><svg class="ic"><use href="#i-prev"/></svg></button>
+        <button class="play-btn p-play" aria-label="Lecture"><svg class="ic"><use href="#i-play"/></svg></button>
+        <button class="icon-btn p-next" aria-label="Suivant"><svg class="ic"><use href="#i-next"/></svg></button>
+      </div>
+      <div class="pip-side">
+        <button class="icon-btn p-like" aria-label="Liker"><svg class="ic"><use href="#i-heart"/></svg></button>
+        <button class="icon-btn p-queue" aria-label="File d'attente"><svg class="ic"><use href="#i-queue"/></svg></button>
+      </div>
+    </div>
+  </section>
 
   <nav id="tabbar">
     <a href="#/" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Accueil</span></a>
@@ -248,6 +285,8 @@
 <div id="layer"></div>
 <div id="toasts" aria-live="polite"></div>
 <audio id="audio" preload="auto" x-webkit-airplay="allow"></audio>
+<!-- vidéo cachée qui porte la fenêtre PiP système (mini-lecteur « sorti » de l'appli) -->
+<video id="pip-video" muted playsinline aria-hidden="true" tabindex="-1"></video>
 <noscript>Loom a besoin de JavaScript.</noscript>
 </body>
 </html>

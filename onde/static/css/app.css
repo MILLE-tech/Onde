@@ -307,7 +307,7 @@ img { display: block; }
 .greet { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 8px 0 18px; }
 
 /* tuiles rapides (accueil) */
-.quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 22px; }
+.quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-bottom: 22px; }
 .qt {
   position: relative; display: flex; align-items: center; gap: 0; height: 56px; background: var(--elev);
   border-radius: 10px; overflow: hidden; transition: background .2s; font-size: 13px; font-weight: 700; line-height: 1.2;
@@ -1632,3 +1632,109 @@ img.cover-img:not(.ld) { opacity: 0; }
 
 /* ---------- Filtre d'une liste de titres ---------- */
 .tl-filter { margin: 4px 0 12px; max-width: 360px; }
+
+/* ---------------------------------------------- accueil : styles Spotify / Apple Music (Réglages) */
+.sp-greet { font-size: 22px; font-weight: 800; letter-spacing: -.02em; margin: -8px 2px 14px; }
+.am-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 16px; }
+.am-title { font-size: 32px; font-weight: 800; letter-spacing: -.03em; margin: 0; }
+.am-hero { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 22px;
+  background: var(--elev); box-shadow: var(--nb-sh); margin: 0 0 20px; color: var(--text); }
+.am-hero .am-cv { width: 92px; height: 92px; border-radius: 18px; overflow: hidden; flex: none;
+  box-shadow: 0 10px 26px #0005; }
+.am-hero .am-cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.am-hero .am-tx { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.am-hero .am-tx small { color: var(--accent); font-weight: 700; font-size: 11px;
+  text-transform: uppercase; letter-spacing: .07em; }
+.am-hero .am-tx b { font-size: 17px; }
+.am-hero .am-tx span { color: var(--muted); font-size: 13px; }
+.am-hero .fab { position: static; transform: none; opacity: 1; width: 48px; height: 48px; flex: none; }
+:root[data-npstyle="apple"] .home-tabs button { border-radius: 999px; }
+:root[data-npstyle="apple"] .card .cv { border-radius: 20px; }
+:root[data-npstyle="apple"] .row .rc { border-radius: 12px; }
+:root[data-npstyle="apple"] .section { margin-top: 34px; }
+:root[data-npstyle="apple"] .sec-head { margin-bottom: 14px; }
+:root[data-npstyle="apple"] .sec-head h2 { font-size: 22px; letter-spacing: -.025em; }
+:root[data-npstyle="apple"] .wrapped, :root[data-npstyle="apple"] .jam-hero { border-radius: 22px; }
+:root[data-npstyle="apple"] .quick { gap: 10px; }
+:root[data-npstyle="apple"] .qt { border-radius: 18px; }
+:root[data-npstyle="apple"] .genre { border-radius: 22px; }
+:root[data-npstyle="apple"] .page-title { letter-spacing: -.03em; font-weight: 800; }
+:root[data-npstyle="apple"] .btn { border-radius: 999px; }
+:root[data-npstyle="apple"] .chip { border-radius: 999px; }
+:root[data-npstyle="apple"] .disc-tabs .chip, :root[data-npstyle="apple"] .home-tabs { letter-spacing: -.01em; }
+:root[data-npstyle="apple"] .tl .row:first-child .rc, :root[data-npstyle="apple"] .hero.round { border-radius: 24px; }
+
+/* ================================================================ Spotify desktop : topbar, grilles, mini-lecteur */
+/* pill de recherche centrée dans la barre du haut (accueil, style Spotify) */
+#top-search {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; width: min(480px, 42vw); height: 40px; padding: 0 18px;
+  border-radius: 999px; background: var(--elev); color: var(--muted); font-weight: 600; font-size: 14px;
+  transition: background .2s, color .2s;
+}
+#top-search:hover { background: var(--elev-2); color: var(--text); }
+#top-search .ic { width: 18px; height: 18px; flex: none; }
+#top-search span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#top-search[hidden] { display: none; }
+.p-pip.on { color: var(--accent); }
+
+/* style Spotify : la pill vit dans la barre du haut → celle de la page disparaît, l'avatar va à droite */
+:root[data-npstyle="spotify"] .sp-head .sp-search { display: none; }
+:root[data-npstyle="spotify"] .sp-head { justify-content: flex-end; }
+
+/* sections d'accueil en grilles de cartes carrées (au lieu d'étagères horizontales),
+   « Tout afficher » à droite du titre — comme le vrai Spotify desktop */
+@media (min-width: 961px) {
+  :root[data-npstyle="spotify"] #view .shelf {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px;
+    overflow: visible; grid-auto-flow: row; grid-auto-columns: unset; scroll-snap-type: none;
+    margin: 0; padding: 0;
+  }
+}
+/* barre de lecture : la référence n'affiche pas le Smart Shuffle dans la barre (il reste dans le plein écran) */
+:root[data-npstyle="spotify"] #player .p-smart { display: none; }
+/* sidebar : pochettes de lignes presque carrées (rayon 4 px, comme la référence) */
+:root[data-npstyle="spotify"] .lib-row .lr-cv, :root[data-npstyle="spotify"] .lib-item .li-cover { border-radius: 4px; }
+
+/* ---------------------------------------------------------------- mini-lecteur flottant (PiP) */
+#pip {
+  position: fixed; right: 18px; bottom: calc(var(--player-h) + 18px); z-index: 80;
+  width: 340px; padding: 4px 14px 12px; border-radius: 14px;
+  background: #1f1f23; border: 1px solid #ffffff14; box-shadow: 0 24px 70px #000c, 0 4px 18px #0008;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+#pip[hidden] { display: none; }
+.pip-head { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.pip-head .icon-btn { color: var(--muted); }
+.pip-head .icon-btn:hover { color: var(--text); }
+.pip-grip { flex: 1; display: grid; place-items: center; height: 34px; cursor: grab; color: var(--muted); }
+.pip-grip:active { cursor: grabbing; }
+.pip-grip .ic { width: 16px; height: 16px; }
+.pip-stage {
+  position: relative; margin-top: 2px; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden;
+  display: grid; place-items: center; background: #0009; cursor: pointer;
+}
+.pip-blur { position: absolute; inset: -22%; filter: blur(48px) saturate(1.5); opacity: .8; }
+.pip-blur img { width: 100%; height: 100%; object-fit: cover; }
+.pip-art { position: relative; width: 46%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; box-shadow: 0 14px 40px #000a; }
+.pip-art img { width: 100%; height: 100%; object-fit: cover; }
+.pip-meta { padding: 10px 4px 2px; text-align: center; }
+.pip-title { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pip-artist { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pip-progress { display: flex; align-items: center; gap: 8px; padding: 4px 2px 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pip-progress span { min-width: 34px; }
+.pip-progress .p-cur { text-align: right; }
+.pip-controls { display: flex; align-items: center; justify-content: space-between; padding: 2px 0 0; }
+.pip-btns { display: flex; align-items: center; gap: 14px; }
+.pip-btns .icon-btn .ic { width: 18px; height: 18px; }
+.pip-btns .play-btn { width: 40px; height: 40px; }
+.pip-side { display: flex; align-items: center; gap: 2px; }
+.pip-side .icon-btn .ic { width: 17px; height: 17px; }
+@media (max-width: 960px) { #pip { display: none !important; } }
+/* fenêtre PiP « sortie » de l'appli : la carte devient le contenu de la fenêtre du navigateur */
+#pip.free {
+  position: static; right: auto; bottom: auto; width: auto; margin: 0; padding: 12px;
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+}
+/* vidéo qui porte la fenêtre PiP système : hors écran, muette, non interactive */
+#pip-video { position: fixed; left: -9999px; top: 0; width: 4px; height: 4px; opacity: .01; pointer-events: none; }
