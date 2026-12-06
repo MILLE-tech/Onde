@@ -1657,3 +1657,9 @@ img.cover-img:not(.ld) { opacity: 0; }
 :root[data-npstyle="apple"] .wrapped, :root[data-npstyle="apple"] .jam-hero { border-radius: 22px; }
 :root[data-npstyle="apple"] .quick { gap: 10px; }
 :root[data-npstyle="apple"] .qt { border-radius: 18px; }
+:root[data-npstyle="apple"] .genre { border-radius: 22px; }
+:root[data-npstyle="apple"] .page-title { letter-spacing: -.03em; font-weight: 800; }
+:root[data-npstyle="apple"] .btn { border-radius: 999px; }
+:root[data-npstyle="apple"] .chip { border-radius: 999px; }
+:root[data-npstyle="apple"] .disc-tabs .chip, :root[data-npstyle="apple"] .home-tabs { letter-spacing: -.01em; }
+:root[data-npstyle="apple"] .tl .row:first-child .rc, :root[data-npstyle="apple"] .hero.round { border-radius: 24px; }
