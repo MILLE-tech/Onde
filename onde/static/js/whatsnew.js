@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.14": [
+    ["play", "PiP : boutons cliquables au survol", "La fenêtre mini-lecteur envoie maintenant un flux audio (silencieux) : les boutons play/pause et suivant/précédent de Chrome apparaissent au survol et pilotent vraiment la lecture. Le bouton play dessiné pointe aussi dans le bon sens."],
+  ],
   "1.4.13": [
     ["queue", "PiP : s'adapte à ta fenêtre", "Le mini-lecteur épouse maintenant la taille exacte de la fenêtre (même si Chrome a gardé l'ancien format) : en paysage la file d'attente est à droite, en portrait le titre passe à côté de la pochette et la file se met en bas. Redimensionne-la, tout suit."],
   ],

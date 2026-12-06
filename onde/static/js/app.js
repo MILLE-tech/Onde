@@ -669,7 +669,7 @@ function pipDraw() {
   // commandes : ⏮ ▶ (cercle blanc) ⏭ + cœur (vert si liké) + points
   const cy = land ? by + 108 * s : by + 96 * s;
   const ic = "#c9c9c9", pr = Math.round(34 * s);
-  const tri = (cx, dir) => { const d = 10 * s, h = 13 * s; g.beginPath(); g.moveTo(cx + d * dir, cy - h); g.lineTo(cx - d * dir, cy); g.lineTo(cx + d * dir, cy + h); g.closePath(); g.fill(); };
+  const tri = (cx, dir) => { const d = 10 * s, h = 13 * s; g.beginPath(); g.moveTo(cx - d * dir, cy - h); g.lineTo(cx + d * dir, cy); g.lineTo(cx - d * dir, cy + h); g.closePath(); g.fill(); };
   g.fillStyle = ic;
   const pcx = land ? QX * .44 : W / 2;
   tri(pcx - 100 * s, -1); g.fillRect(pcx - 88 * s, cy - 13 * s, 4 * s, 26 * s);
@@ -723,7 +723,16 @@ async function popoutPip() {
       pipCanvas = document.createElement("canvas");
       pipCanvas.width = 960; pipCanvas.height = 810;
       pipCtx = pipCanvas.getContext("2d");
-      pipVideo.srcObject = pipCanvas.captureStream(24);
+      const st = pipCanvas.captureStream(24);
+      try {
+        // piste audio muette : sans son, Chrome masque les boutons play/pause du PiP
+        const ac = new AudioContext();
+        const dst = ac.createMediaStreamDestination();
+        const osc = ac.createOscillator(), gain = ac.createGain();
+        gain.gain.value = 0; osc.connect(gain); gain.connect(dst); osc.start();
+        st.addTrack(dst.stream.getAudioTracks()[0]);
+      } catch { /* pas grave : le PiP marche quand même, sans boutons Chrome */ }
+      pipVideo.srcObject = st;
     }
     pipActive = true;
     pipLoadCover(player.current);
