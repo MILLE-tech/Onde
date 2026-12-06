@@ -546,12 +546,37 @@ export async function album(el, [id]) {
       ${actionBar(key, `
         ${offline.supported ? "" : `<button class="icon-btn sm" data-act="dl" aria-label="Télécharger l'album" title="Télécharger l'album (.zip)">${icon("download-circle")}</button>`}
         <button class="icon-btn sm" data-act="more" aria-label="Plus d'options">${icon("more")}</button>`)}
+      <div id="net-complete"></div>
       ${trackList(a.tracks, { ctx, album: false, cover: a.single, numbered: !a.single, discs: true })}
       ${a.genres.length ? `<p class="dim" style="margin:20px 14px 0;font-size:13px">${a.genres.map(esc).join(" · ")}</p>` : ""}
       <div style="height:24px"></div>
       ${shelf(`Plus de ${a.artist}`, (a.more || []).filter((x) => !offline.active || offline.isSaved(`album:${x.id}`)).map((x) => albumCard(x, `${x.year || ""}${x.year ? " • " : ""}${x.single ? "Singles" : "Album"}`)), offline.active ? null : `#/artist/${enc(a.artist)}`)}
     </div>`;
   const openCover = () => coverDialog({ kind: "album", id: a.id, query, title: "Pochette de l'album" });
+  // album incomplet ? le net peut compléter (ex. un seul titre importé alors que l'album existe en ligne)
+  if (canImport() && !offline.active) {
+    api.get(`/api/meta/album?artist=${enc(a.artist)}&title=${enc(a.name)}`).then((net) => {
+      if (!el.isConnected || !net?.tracks?.length) return;
+      const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const have = new Set(a.tracks.map((t) => fold(t.title)));
+      const missing = net.tracks.filter((t) => t.title && !have.has(fold(t.title)));
+      if (!missing.length) return;
+      const box = $("#net-complete", el);
+      if (!box) return;
+      box.innerHTML = `<button class="btn ghost sm" data-act="complete" style="margin:10px 14px 0">${icon("download", "sm")} Compléter depuis le net · ${plural(missing.length, "titre manquant", "titres manquants")}</button>`;
+      box.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-act='complete']");
+        if (!btn || btn.disabled) return;
+        btn.disabled = true;
+        btn.innerHTML = `${icon("check", "sm")} En route : ${plural(missing.length, "titre", "titres")} en téléchargement`;
+        toast(`« ${a.name} » : ${plural(missing.length, "titre", "titres")} vont être téléchargés depuis le net`);
+        for (const t of missing) {
+          try { await api.post("/api/net/want", { action: "download", title: t.title, artist: t.artist }); }
+          catch { /* on continue avec les titres suivants */ }
+        }
+      });
+    }).catch(() => { /* pas de fiche net : l'album reste tel quel */ });
+  }
   el.addEventListener("click", (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (act === "edit-cover") openCover();
