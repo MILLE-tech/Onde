@@ -241,10 +241,118 @@ def _deezer_artists(query: str, limit: int) -> list[dict]:
             continue
         out.append({
             "source": "Deezer", "title": r.get("name") or "", "album": "", "artist": r.get("name") or "",
-            "year": "", "fans": r.get("nb_fan") or 0,
+            "year": "", "fans": r.get("nb_fan") or 0, "id": r.get("id") or 0,
             "thumb": r.get("picture_medium") or r.get("picture_big") or url, "url": url,
         })
     return out
+
+
+def net_artist(name: str) -> dict:
+    """Fiche d'un artiste du net (Deezer) : photo, fans, albums et singles/EP — pour la page d'un
+    artiste pas encore dans la bibliothèque. Même principe que search_meta : petit cache, Deezer
+    ferme le robinet quand on insiste. Aucun résultat sûr : dictionnaire vide (la page reste
+    utilisable avec les titres seuls)."""
+    name = (name or "").strip()
+    if not name:
+        return {}
+    key, target = db.norm(name), db.norm(name)
+    now = time.monotonic()
+    with _net_artist_lock:
+        hit = _net_artist_cache.get(key)
+        if hit and now - hit[0] < _NET_ARTIST_TTL:
+            return hit[1]
+    out: dict = {}
+    try:
+        best, best_score = None, 0.0
+        for a in _deezer_artists(name, 6):
+            n = db.norm(a["artist"])
+            score = 1.0 if n == target else difflib.SequenceMatcher(None, n, target).ratio()
+            score += min(a.get("fans") or 0, 5_000_000) / 50_000_000
+            if score > best_score:
+                best, best_score = a, score
+        if best and best_score >= 0.8 and best.get("id"):
+            data = deezer_api(f"https://api.deezer.com/artist/{int(best['id'])}/albums?limit=100")
+            albums = []
+            for r in (data.get("data") or [] if isinstance(data, dict) else []):
+                rtype = r.get("record_type") or "album"
+                if rtype == "single":
+                    kind = "single"
+                elif rtype == "ep":
+                    kind = "ep"
+                else:
+                    kind = "album"
+                albums.append({
+                    "title": r.get("title") or "", "cover": r.get("cover_big") or r.get("cover_medium") or "",
+                    "year": (r.get("release_date") or "")[:4], "kind": kind, "id": r.get("id") or 0,
+                })
+            try:
+                top = deezer_api(f"https://api.deezer.com/artist/{int(best['id'])}/top?limit=12")
+                tracks = [{
+                    "source": "Deezer", "title": r.get("title") or "", "artist": (r.get("artist") or {}).get("name") or best["artist"],
+                    "album": (r.get("album") or {}).get("title") or "", "albumArtist": best["artist"],
+                    "year": "", "genre": "", "trackNo": None, "discNo": None, "duration": r.get("duration") or 0,
+                    "preview": r.get("preview") or "", "thumb": (r.get("album") or {}).get("cover_medium") or "",
+                    "cover": (r.get("album") or {}).get("cover_xl") or "",
+                } for r in (top.get("data") or [] if isinstance(top, dict) else []) if r.get("title")]
+            except Exception:
+                tracks = []
+            out = {"name": best["artist"], "picture": best.get("url") or best.get("thumb") or "",
+                   "fans": best.get("fans") or 0, "albums": albums, "tracks": tracks}
+    except Exception as exc:  # pas de réseau, quota Deezer… : la page montre quand même les titres
+        log.info("fiche artiste net indisponible pour %s : %s", name, exc)
+    with _net_artist_lock:
+        if len(_net_artist_cache) > 128:
+            for k in [k for k, (t, _) in _net_artist_cache.items() if now - t >= _NET_ARTIST_TTL]:
+                _net_artist_cache.pop(k, None)
+            if len(_net_artist_cache) > 128:
+                _net_artist_cache.clear()
+        _net_artist_cache[key] = (now, out)
+    return out
+
+
+def net_album(artist: str, title: str) -> dict:
+    """Fiche d'un album du net (Deezer) : pochette, année, label et tracklist — pour la page d'un
+    album cliqué dans la discographie d'un artiste absent de la bibliothèque. Réutilise la fiche de
+    l'artiste (déjà en cache) pour retrouver l'album par son titre, puis interroge /album/{id}.
+    Introuvable : dictionnaire vide (la page affiche un état vide au lieu de planter)."""
+    artist, title = (artist or "").strip(), (title or "").strip()
+    if not artist or not title:
+        return {}
+    fiche = net_artist(artist)
+    target, best, best_score = db.norm(title), None, 0.0
+    for a in fiche.get("albums") or []:
+        if not a.get("id"):
+            continue
+        n = db.norm(a.get("title") or "")
+        score = 1.0 if n == target else difflib.SequenceMatcher(None, n, target).ratio()
+        if score > best_score:
+            best, best_score = a, score
+    if not best or best_score < 0.8:
+        return {}
+    try:
+        data = deezer_api(f"https://api.deezer.com/album/{int(best['id'])}")
+    except Exception as exc:
+        log.info("fiche album net indisponible pour %s : %s", title, exc)
+        return {}
+    if not isinstance(data, dict) or not data.get("title"):
+        return {}
+    name = data.get("title") or best.get("title") or title
+    who = (data.get("artist") or {}).get("name") or artist
+    genres = data.get("genres") if isinstance(data.get("genres"), dict) else {}
+    tracks = [{
+        "source": "Deezer", "title": t.get("title") or "", "artist": (t.get("artist") or {}).get("name") or who,
+        "album": name, "albumArtist": who, "year": (data.get("release_date") or "")[:4],
+        "genre": ((genres.get("data") or [{}])[0].get("name") or ""),
+        "trackNo": t.get("track_position"), "discNo": t.get("disk_number"),
+        "duration": t.get("duration") or 0, "preview": t.get("preview") or "",
+        "thumb": (t.get("album") or {}).get("cover_medium") or data.get("cover_medium") or best.get("cover") or "",
+        "cover": data.get("cover_xl") or best.get("cover") or "",
+    } for t in ((data.get("tracks") or {}).get("data") or []) if isinstance(t, dict) and t.get("title")]
+    return {
+        "name": name, "artist": who, "cover": data.get("cover_xl") or best.get("cover") or "",
+        "year": (data.get("release_date") or "")[:4], "label": data.get("label") or "",
+        "kind": best.get("kind") or "album", "tracks": tracks,
+    }
 
 
 def find_artist_image(name: str) -> str | None:
@@ -297,6 +405,40 @@ def search_online(query: str, kind: str = "album", limit: int = 12) -> dict:
     return {"results": results, "errors": errors, "offline": offline}
 
 
+def net_radio(seed: str, limit: int = 25) -> list[dict]:
+    """Titres « du même style » pour la lecture automatique : la radio Deezer de l'artiste (ses
+    titres mêlés à ceux d'artistes proches). Repli : simple recherche de titres au nom de l'artiste."""
+    seed = (seed or "").strip()
+    if not seed:
+        return []
+    try:
+        arts = _deezer_search("artist", seed, 1)
+        if arts:
+            data = deezer_api(f"https://api.deezer.com/artist/{arts[0]['id']}/radio?limit={limit}")
+            err = data.get("error") if isinstance(data, dict) else None
+            if not err:
+                return _net_tracks(data.get("data") or [])
+    except Exception as exc:
+        log.info("radio Deezer impossible (%s) : %s", seed, exc)
+    try:
+        return _net_tracks(_deezer_search("track", seed, limit))
+    except Exception:
+        return []
+
+
+def _net_tracks(rows: list[dict]) -> list[dict]:
+    """Réponse brute Deezer → titres nets pour la file : titre, artiste, album, durée, pochette."""
+    out = []
+    for r in rows:
+        alb = r.get("album") or {}
+        title, artist = r.get("title") or "", (r.get("artist") or {}).get("name", "")
+        if not title or not artist:
+            continue
+        out.append({"title": title, "artist": artist, "album": alb.get("title") or "",
+                    "dur": r.get("duration") or 0, "thumb": alb.get("cover_medium") or ""})
+    return out
+
+
 def _itunes_meta(query: str, limit: int) -> list[dict]:
     params = urllib.parse.urlencode({"term": query, "entity": "song", "media": "music", "limit": limit,
                                      "country": "FR"})
@@ -311,6 +453,7 @@ def _itunes_meta(query: str, limit: int) -> list[dict]:
             "year": (r.get("releaseDate") or "")[:4], "genre": r.get("primaryGenreName") or "",
             "trackNo": r.get("trackNumber"), "discNo": r.get("discNumber"),
             "duration": round((r.get("trackTimeMillis") or 0) / 1000),
+            "preview": r.get("previewUrl") or "",
             "thumb": art.replace("100x100bb", "300x300bb") if art else "",
             "cover": art.replace("100x100bb", "1200x1200bb") if art else "",
         })
@@ -325,29 +468,58 @@ def _deezer_meta(query: str, limit: int) -> list[dict]:
             "source": "Deezer", "title": r.get("title") or "", "artist": (r.get("artist") or {}).get("name", ""),
             "album": alb.get("title") or "", "albumArtist": (r.get("artist") or {}).get("name", ""),
             "year": "", "genre": "", "trackNo": None, "discNo": None, "duration": r.get("duration") or 0,
+            "preview": r.get("preview") or "",
             "thumb": alb.get("cover_medium") or "", "cover": alb.get("cover_xl") or "",
         })
     return out
 
 
+_meta_cache: dict[str, tuple[float, dict]] = {}
+_meta_lock = threading.Lock()
+_META_TTL = 300.0
+_net_artist_cache: dict[str, tuple[float, dict]] = {}
+_net_artist_lock = threading.Lock()
+_NET_ARTIST_TTL = 600.0
+
+
 def search_meta(query: str, limit: int = 10) -> dict:
-    """Infos complètes d'un titre (album, année, genre, n° de piste, pochette) pour compléter les tags."""
+    """Infos complètes d'un titre (album, année, genre, n° de piste, pochette, extrait 30 s) pour
+    compléter les tags ou montrer ce qui existe sur le net. Petite mémoire de 5 min : la recherche
+    web interroge ce service à chaque frappe, et Deezer ferme le robinet quand on insiste trop."""
     query = (query or "").strip()
     if not query:
         return {"results": [], "errors": []}
+    key = db.norm(query)
+    now = time.monotonic()
+    with _meta_lock:
+        hit = _meta_cache.get(key)
+        if hit and now - hit[0] < _META_TTL:
+            return hit[1]
     results, errors, seen = [], [], set()
     with ThreadPoolExecutor(2) as ex:
         futures = [(ex.submit(_itunes_meta, query, limit), "Apple Music"), (ex.submit(_deezer_meta, query, limit), "Deezer")]
         for fut, name in futures:
             try:
                 for r in fut.result():
-                    key = (db.norm(r["title"]), db.norm(r["artist"]), db.norm(r["album"]))
-                    if key not in seen:
-                        seen.add(key)
+                    key2 = (db.norm(r["title"]), db.norm(r["artist"]), db.norm(r["album"]))
+                    if key2 not in seen:
+                        seen.add(key2)
                         results.append(r)
             except Exception as exc:
                 errors.append(f"{name} : {exc}")
-    return {"results": results[:16], "errors": errors}
+    try:
+        artists = _deezer_artists(query, 8)  # la recherche d'un nom d'artiste doit montrer l'artiste
+    except Exception:
+        artists = []
+    out = {"results": results[:16], "artists": [{"name": a["title"], "cover": a["thumb"], "fans": a.get("fans") or 0} for a in artists], "errors": errors}
+    with _meta_lock:
+        if len(_meta_cache) > 128:
+            for k in [k for k, (t, _) in _meta_cache.items() if now - t >= _META_TTL]:
+                _meta_cache.pop(k, None)
+            if len(_meta_cache) > 128:
+                _meta_cache.clear()
+        _meta_cache[key] = (now, out)
+    return out
 
 
 _junk = re.compile(

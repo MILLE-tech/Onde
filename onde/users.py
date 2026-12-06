@@ -24,7 +24,7 @@ import time
 from contextvars import ContextVar
 from email.message import EmailMessage
 
-from . import config, db, terms
+from . import config, db, subsonic, terms
 
 log = logging.getLogger("onde.users")
 
@@ -173,6 +173,7 @@ def ensure_admin() -> None:
         row = db.q1("SELECT pw FROM users WHERE id=?", ADMIN_ID)
         if row and not row["pw"]:
             db.x("UPDATE users SET pw=? WHERE id=?", hash_password(config.PASSWORD), ADMIN_ID)
+            subsonic.remember(ADMIN_ID, config.PASSWORD)  # API Subsonic (CarPlay) : token vérifiable
             log.info("profils : l'ancien mot de passe d'Onde devient celui de %s", config.ADMIN_NAME)
         db.x("INSERT OR REPLACE INTO meta(k, v) VALUES('users:legacy_pw', '1')")
     _changed()
@@ -262,6 +263,7 @@ def _insert(name: str, email: str, pw: str, role: str) -> int:
 def create(name: str, password: str, role: str = "listener", email: str = "") -> dict:
     name, email, pw = _prepare(name, password, role, email)
     new_id = _insert(name, email, pw, role)
+    subsonic.remember(new_id, password)
     _changed()
     return get(new_id)
 
@@ -294,11 +296,13 @@ def update(user_id: int, *, name: str | None = None, email: str | None = None, r
     if password is not None:
         if password == "" and user_id == ADMIN_ID:
             db.x("UPDATE users SET pw=NULL WHERE id=?", user_id)  # retour à l'accès libre (si personne d'autre)
+            subsonic.forget(user_id)
         else:
             err = validate_password(password)
             if err:
                 raise ValueError(err)
             db.x("UPDATE users SET pw=? WHERE id=?", hash_password(password), user_id)
+            subsonic.remember(user_id, password)
     _changed()
     return get(user_id)
 
@@ -452,6 +456,8 @@ _ADMIN_ONLY = re.compile(r"^/api/(dev/(logs|http|debug|info)|users|invites|activ
                          r"library/(export|scan|covers|artists|duplicates|quality)|tracks/batch|follow-check|remote(?!/url$)|align/install|backup|update|dashboard|pwreqs|asks/\d+/(approve|refuse|ai))")
 _LISTENER_WRITE = [
     ("POST", r"/api/tracks/\d+/played"), ("PUT", r"/api/liked/\d+"), ("DELETE", r"/api/liked/\d+"),
+    ("PUT", r"/api/liked/order"),
+    ("POST", r"/api/net/want"),
     ("*", r"/api/playlists(/\d+(/.*)?)?"), ("*", r"/api/smart(/.*)?"),
     ("POST", r"/api/sync/broadcast"), ("POST", r"/api/pi/cmd"), ("POST", r"/api/dev/client"),
     ("*", r"/api/me(/.*)?"), ("POST", r"/api/settings/password"), ("*", r"/api/jam(/.*)?"),
@@ -519,6 +525,7 @@ def use_invite(token: str, name: str, password: str, email: str = "", accepted: 
         new_id = _insert(name, email, pw, info["role"])  # (pseudo pris : l'invitation n'est pas comptée)
         if accepted:
             terms.accept(new_id)
+    subsonic.remember(new_id, password)
     _changed()
     return get(new_id)
 

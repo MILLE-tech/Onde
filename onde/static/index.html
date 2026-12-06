@@ -3,14 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#08080b">
+<meta name="theme-color" content="#161618">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Onde">
+<meta name="apple-mobile-web-app-title" content="Loom">
 <meta name="description" content="Ta musique, chez toi — serveur musical local.">
-<title>Onde</title>
+<title>Loom</title>
+<script>
+// Thème appliqué avant la première peinture (Réglages → Apparence) : pas de flash au chargement.
+(() => {
+  try {
+    const saved = localStorage.getItem("onde.accent");
+    const accent = saved && saved !== "corail" ? saved : "spotify"; // corail : ancien défaut → vert Spotify
+    const mode = localStorage.getItem("onde.mode") || "auto";
+    const light = mode === "light" || (mode === "auto" && matchMedia("(prefers-color-scheme: light)").matches);
+    document.documentElement.dataset.accent = accent;
+    document.documentElement.dataset.mode = light ? "light" : "dark";
+  } catch {}
+})();
+</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
@@ -21,11 +34,13 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <linearGradient id="g-logo" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#c3b2ff"/><stop offset="1" stop-color="#7c5cff"/>
-    </linearGradient>
+    <clipPath id="loom-clip"><rect x="40" y="54" width="20" height="20"/></clipPath>
+    <mask id="loom-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+      <rect width="100" height="100" fill="#fff"/>
+      <circle cx="38" cy="50" r="18" fill="none" stroke="#000" stroke-width="13" clip-path="url(#loom-clip)"/>
+    </mask>
   </defs>
-  <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#g-logo)"/><g fill="#120d22"><rect x="6.5" y="13" width="3.2" height="6" rx="1.6"/><rect x="11.8" y="8.5" width="3.2" height="15" rx="1.6"/><rect x="17" y="5.5" width="3.2" height="21" rx="1.6"/><rect x="22.3" y="11" width="3.2" height="10" rx="1.6"/></g></symbol>
+  <symbol id="i-logo" viewBox="0 0 100 100"><g fill="none" stroke="rgb(var(--ac))" stroke-width="8"><circle cx="38" cy="50" r="18"/><circle cx="62" cy="50" r="18" mask="url(#loom-mask)"/></g></symbol>
   <!-- icônes pleines -->
   <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.13-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><g fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></g></symbol>
@@ -41,6 +56,7 @@
   <symbol id="i-library" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 3.5v17M9.5 3.5v17M14 4.2l6 16"/></g></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V3.8M7 8.5l5-4.8 5 4.8"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></g></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5v13M4.5 11 8 14.5 11.5 11"/><path d="M16 19.5v-13M12.5 13 16 9.5 19.5 13"/></g></symbol>
   <symbol id="i-shuffle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17.5h2.2a4 4 0 0 0 3.3-1.8l6.1-8.9a4 4 0 0 1 3.3-1.8H21"/><path d="m18 2.8 3 2.7-3 2.7"/><path d="M3 6.5h2.2a4 4 0 0 1 3.1 1.5"/><path d="M21 17.5h-3.1a4 4 0 0 1-3.1-1.5"/><path d="m18 14.8 3 2.7-3 2.7"/></g></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2.5 3.5 3.5L17 9.5"/><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13"/><path d="m7 21.5-3.5-3.5L7 14.5"/><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13"/></g></symbol>
   <symbol id="i-repeat-one" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2.5 3.5 3.5L17 9.5"/><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13"/><path d="m7 21.5-3.5-3.5L7 14.5"/><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13"/><path d="M11 10.5h1.2v4.5" stroke-width="1.8"/></g></symbol>
@@ -88,7 +104,7 @@
 <div id="app">
   <aside id="side">
     <nav class="panel nav">
-      <a class="brand" href="#/" aria-label="Onde — accueil"><svg class="logo"><use href="#i-logo"/></svg><span>Onde</span></a>
+      <a class="brand" href="#/" aria-label="Loom — accueil"><svg class="logo"><use href="#i-logo"/></svg><span>Loom</span></a>
       <a class="nav-link" data-nav="home" href="#/"><svg class="ic"><use href="#i-home"/></svg><span>Accueil</span></a>
       <a class="nav-link" data-nav="search" href="#/search"><svg class="ic"><use href="#i-search"/></svg><span>Rechercher</span></a>
       <a class="nav-link import-only" data-nav="import" href="#/import"><svg class="ic"><use href="#i-upload"/></svg><span>Importer</span><span class="nav-badge" id="upload-badge" hidden></span></a>
@@ -98,9 +114,14 @@
     </nav>
     <section class="panel lib">
       <header class="lib-head">
-        <a href="#/library" class="lib-title" data-nav="library"><svg class="ic"><use href="#i-library"/></svg><span>Bibliothèque</span></a>
-        <button class="icon-btn" data-act="new-playlist" title="Créer une playlist" aria-label="Créer une playlist"><svg class="ic"><use href="#i-plus"/></svg></button>
+        <a href="#/library" class="lib-title" data-nav="library"><svg class="ic"><use href="#i-library"/></svg><span>Ta bibliothèque</span></a>
+        <div class="lib-tools">
+          <button class="icon-btn" data-act="lib-search" title="Chercher dans ta bibliothèque" aria-label="Chercher dans ta bibliothèque"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="icon-btn" id="lib-sort" data-act="lib-sort" title="Trier : récents (cliquer pour A-Z)" aria-label="Trier la bibliothèque"><svg class="ic"><use href="#i-swap"/></svg></button>
+          <button class="icon-btn" data-act="new-playlist" title="Créer une playlist" aria-label="Créer une playlist"><svg class="ic"><use href="#i-plus"/></svg></button>
+        </div>
       </header>
+      <input id="lib-q" class="lib-q" placeholder="Chercher dans ta bibliothèque" hidden autocomplete="off">
       <div class="chips" id="lib-chips" role="tablist">
         <button class="chip on" data-libf="playlists">Playlists</button>
         <button class="chip" data-libf="albums">Albums</button>
@@ -141,6 +162,7 @@
     <div class="pl-center">
       <div class="pl-controls">
         <button class="icon-btn p-shuffle" aria-label="Lecture aléatoire" title="Lecture aléatoire"><svg class="ic"><use href="#i-shuffle"/></svg></button>
+        <button class="icon-btn p-smart" aria-label="Smart Shuffle" title="Smart Shuffle : glisse des suggestions dans la file"><svg class="ic"><use href="#i-sparkles"/></svg></button>
         <button class="icon-btn p-prev" aria-label="Précédent" title="Précédent"><svg class="ic"><use href="#i-prev"/></svg></button>
         <button class="play-btn p-play" aria-label="Lecture"><svg class="ic"><use href="#i-play"/></svg></button>
         <button class="icon-btn p-next" aria-label="Suivant" title="Suivant"><svg class="ic"><use href="#i-next"/></svg></button>
@@ -171,8 +193,10 @@
     <a href="#/" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Accueil</span></a>
     <a href="#/search" data-nav="search"><svg class="ic"><use href="#i-search"/></svg><span>Rechercher</span></a>
     <a href="#/library" data-nav="library"><svg class="ic"><use href="#i-library"/></svg><span>Bibliothèque</span></a>
+    <a href="#/jam" data-nav="jam"><svg class="ic"><use href="#i-qr"/></svg><span>Jam</span></a>
     <a href="#/import" data-nav="import" class="import-only"><svg class="ic"><use href="#i-upload"/></svg><span>Importer</span></a>
     <a href="#/asks" data-nav="asks" class="listener-only"><svg class="ic"><use href="#i-upload"/></svg><span>Demander</span></a>
+    <a href="#/settings" data-nav="settings"><svg class="ic"><use href="#i-sliders"/></svg><span>Réglages</span></a>
   </nav>
 </div>
 
@@ -198,6 +222,7 @@
         </div>
         <div class="np-controls">
           <button class="icon-btn p-shuffle" aria-label="Lecture aléatoire"><svg class="ic"><use href="#i-shuffle"/></svg></button>
+          <button class="icon-btn p-smart" aria-label="Smart Shuffle" title="Smart Shuffle : glisse des suggestions dans la file"><svg class="ic"><use href="#i-sparkles"/></svg></button>
           <button class="icon-btn big p-prev" aria-label="Précédent"><svg class="ic"><use href="#i-prev"/></svg></button>
           <button class="play-btn huge p-play" aria-label="Lecture"><svg class="ic"><use href="#i-play"/></svg></button>
           <button class="icon-btn big p-next" aria-label="Suivant"><svg class="ic"><use href="#i-next"/></svg></button>
@@ -223,6 +248,6 @@
 <div id="layer"></div>
 <div id="toasts" aria-live="polite"></div>
 <audio id="audio" preload="auto" x-webkit-airplay="allow"></audio>
-<noscript>Onde a besoin de JavaScript.</noscript>
+<noscript>Loom a besoin de JavaScript.</noscript>
 </body>
 </html>

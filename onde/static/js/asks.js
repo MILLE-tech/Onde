@@ -28,7 +28,7 @@ export async function askTrack(query) {
 }
 
 export async function asksView(el) {
-  document.title = "Mes demandes · Onde";
+  document.title = "Mes demandes · Loom";
   if (currentUser().role === "admin") { location.hash = "#/dashboard"; return; }
   el.innerHTML = `<div class="page asks-page">
     <h1 class="page-title">Mon espace et mes demandes</h1>

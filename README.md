@@ -409,6 +409,39 @@ certificat à l'adresse `https://nom-du-pi.ton-reseau.ts.net`.
 
 Non testé avec un vrai compte Tailscale ni sur un vrai Pi : le script et les pages ont été vérifiés avec un faux `tailscale`.
 
+## CarPlay : l'API Subsonic (`/rest/…`)
+
+Onde parle aussi le protocole **Subsonic** : n'importe quel client Subsonic peut se connecter à ton serveur, et surtout
+**[Amperfy](https://apps.apple.com/app/amperfy-music/id1530145038)** (App Store, gratuit) apporte la musique d'Onde dans
+**CarPlay** et en écoute hors connexion sur l'iPhone.
+
+1. Dans Amperfy : *Ajouter un serveur* → adresse `http://IP-DU-NAS:30800` (ou l'adresse à distance), ton pseudo et mot de passe Onde.
+2. La bibliothèque s'ouvre : albums, artistes, recherche, playlists, likes, pochettes, lecture en streaming ou téléchargée.
+3. Branche l'iPhone : la musique apparaît dans CarPlay.
+
+Authentification : le pseudo + mot de passe Onde (token md5 + sel, ou mot de passe direct). Chaque profil garde ses propres
+likes et écoutes. Si le mot de passe date d'une version antérieure, réenregistre-le une fois dans *Réglages → Profils* pour que
+la connexion par token marche. En accès libre (aucun mot de passe défini), tout le monde est administrateur.
+
+## Mode jam : plusieurs amis contrôlent la soirée
+
+Le mode soirée s'ouvre aussi **à distance aux amis** : quand ils ouvrent le lien de la soirée connectés avec leur profil Onde,
+ils voient toute la file, peuvent **retirer** un titre, et **tout le monde contrôle la lecture** (lecture/pause, titre suivant,
+précédent) — l'appareil de l'hôte exécute. De 2 à 10 participants, sans pub. Les invités sans compte (QR code) continuent de
+pouvoir seulement ajouter des titres.
+
+## Apparence : Corail nuit
+
+Dans *Réglages → Apparence* : **7 couleurs d'accent** (Corail, Lagon, Lavande, Ambre, Sakura, Océan, Sauge) et le mode
+**sombre** (noir grisé), **clair** (crème) ou **auto** (suit le réglage de l'appareil). Les boutons principaux ont un
+« relief doux » teinté de la couleur choisie. Le choix est gardé sur l'appareil.
+
+## Tunnel sur NAS (Docker)
+
+Sur TrueNAS/Synology avec le `compose.yaml` : `docker compose --profile tunnel up -d` lance un tunnel Cloudflare sortant
+(`onde-tunnel`), **sans ouvrir de port sur ta box** : l'adresse `https://…trycloudflare.com` s'affiche dans `docker logs onde-tunnel`.
+Mets un `ONDE_PASSWORD` (8 caractères au moins) sur le service `onde` avant de l'activer. L'adresse change à chaque recréation du conteneur.
+
 ## iPhone / iPad
 
 Pas d'appli iOS gratuite à distribuer : publier sur l'App Store coûte 99 $/an (compte Apple Developer), et un fichier installé à la

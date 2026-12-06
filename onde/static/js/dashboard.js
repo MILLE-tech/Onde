@@ -22,7 +22,7 @@ export function deviceName(ua) {
 const pct = (a, b) => (b ? Math.min(100, Math.round((a * 100) / b)) : 0);
 
 export async function dashboardView(el) {
-  document.title = "Tableau de bord · Onde";
+  document.title = "Tableau de bord · Loom";
   page?.setColor?.("#1f2a44");
   if (!isAdmin()) { location.hash = "#/asks"; return; }
   el.innerHTML = `<div class="page dash-page"><h1 class="page-title">Tableau de bord</h1><div id="dash"><div class="spinner"></div></div></div>`;

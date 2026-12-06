@@ -25,7 +25,7 @@ function steps(dev) {
   if (dev === "iphone") return [
     `Dans <b>Safari</b>, touche ${dl}, puis <b>Autoriser</b>.`,
     `Ouvre <b>Réglages</b> : « <b>Profil téléchargé</b> » apparaît tout en haut. Touche-le, puis <b>Installer</b> (trois fois, avec ton code).`,
-    `Va dans <b>Réglages › Général › Informations</b>, tout en bas <b>Réglages de confiance des certificats</b>, et active <b>Onde</b>. C'est fini !`,
+    `Va dans <b>Réglages › Général › Informations</b>, tout en bas <b>Réglages de confiance des certificats</b>, et active <b>Loom</b>. C'est fini !`,
   ];
   if (dev === "android") return [
     `Touche ${dl}.`,
@@ -34,8 +34,8 @@ function steps(dev) {
   ];
   if (dev === "mac") return [
     `Clique sur ${dl}, puis ouvre le fichier <b>onde.crt</b> : il s'ajoute à <b>Trousseaux d'accès</b>.`,
-    `Dans Trousseaux d'accès, double-clique sur <b>Onde</b> › <b>Se fier</b> › « Lors de l'utilisation de ce certificat » : <b>Toujours approuver</b>.`,
-    `Ferme la fenêtre (mot de passe du Mac), puis recharge Onde. C'est fini !`,
+    `Dans Trousseaux d'accès, double-clique sur <b>Loom</b> › <b>Se fier</b> › « Lors de l'utilisation de ce certificat » : <b>Toujours approuver</b>.`,
+    `Ferme la fenêtre (mot de passe du Mac), puis recharge Loom. C'est fini !`,
   ];
   return [
     `Clique sur ${dl}, puis ouvre le fichier <b>onde.crt</b>.`,
@@ -54,9 +54,9 @@ export function httpsSection(info) {
   const dev = detectDevice();
   const onServer = info.https && location.protocol === "http:"; // localhost : le serveur lui-même
   const desc = info.https
-    ? `Activé : la connexion entre tes appareils et Onde est chiffrée. Les anciens liens en <code>http://</code> redirigent tout seuls.${onServer
-      ? `<br><span class="dim">Ici, sur le serveur lui-même, Onde reste en http:// : la connexion ne sort pas de la machine, il n'y a rien à installer.</span>` : ""}`
-    : `Chiffre la connexion sur ton réseau et affiche le cadenas dans le navigateur. Onde redémarre tout seul, en quelques secondes${info.tlsAvailable
+    ? `Activé : la connexion entre tes appareils et Loom est chiffrée. Les anciens liens en <code>http://</code> redirigent tout seuls.${onServer
+      ? `<br><span class="dim">Ici, sur le serveur lui-même, Loom reste en http:// : la connexion ne sort pas de la machine, il n'y a rien à installer.</span>` : ""}`
+    : `Chiffre la connexion sur ton réseau et affiche le cadenas dans le navigateur. Loom redémarre tout seul, en quelques secondes${info.tlsAvailable
       ? "" : " (la première fois, il installe d'abord le module nécessaire : il faut Internet, environ une minute)"}.`;
   const qr = info.certUrl && !isPhone(dev)
     ? `<div class="cert-qr"><img src="/api/qr.svg?text=${enc(info.certUrl)}" alt="QR code du certificat" width="104" height="104">
@@ -65,7 +65,7 @@ export function httpsSection(info) {
     <div class="settings-card cert-guide">
       <div class="sc-text">
         <h3>Ne plus voir d'avertissement</h3>
-        <p>Installe le certificat d'Onde <b>une fois</b> sur chaque appareil. Il reste valable même si l'adresse du Pi change.</p>
+        <p>Installe le certificat d'Loom <b>une fois</b> sur chaque appareil. Il reste valable même si l'adresse du Pi change.</p>
         <div class="cert-tabs" role="tablist">${TABS.map(([k, label]) =>
           `<button class="chip${k === dev ? " on" : ""}" role="tab" aria-selected="${k === dev}" data-cert-dev="${k}">${label}</button>`).join("")}</div>
         <div id="cert-steps">${stepsHtml(dev)}</div>
@@ -82,7 +82,7 @@ export function httpsSection(info) {
     </div>${guide}`;
 }
 
-// Attend qu'Onde soit revenu avec le nouveau réglage, puis renvoie l'adresse à ouvrir.
+// Attend qu'Loom soit revenu avec le nouveau réglage, puis renvoie l'adresse à ouvrir.
 async function waitForRestart(enabled) {
   const path = `${location.pathname}#/settings`;
   const deadline = Date.now() + 120000;
@@ -90,13 +90,13 @@ async function waitForRestart(enabled) {
   while (Date.now() < deadline) {
     try {
       const res = await fetch("/api/info", { cache: "no-store", redirect: "manual" });
-      // la porte d'entrée renvoie désormais cette adresse vers l'autre protocole : Onde est prêt
+      // la porte d'entrée renvoie désormais cette adresse vers l'autre protocole : Loom est prêt
       if (res.type === "opaqueredirect") return `${enabled ? "https" : "http"}://${location.host}${path}`;
       if (res.ok && (await res.json()).https === enabled) return `${location.protocol}//${location.host}${path}`;
-    } catch { /* Onde redémarre */ }
+    } catch { /* Loom redémarre */ }
     await sleep(500);
   }
-  throw new Error("Onde met du temps à redémarrer. Recharge la page dans un instant.");
+  throw new Error("Loom met du temps à redémarrer. Recharge la page dans un instant.");
 }
 
 async function toggleHttps(input, info) {
@@ -122,10 +122,10 @@ async function toggleHttps(input, info) {
     const r = await api.post("/api/settings/https", { enabled });
     if (!r.restarting) {
       dlg.close();
-      toast("Réglage enregistré — relance Onde pour l'appliquer.");
+      toast("Réglage enregistré — relance Loom pour l'appliquer.");
       return;
     }
-    say("Onde redémarre…");
+    say("Loom redémarre…");
     const target = await waitForRestart(enabled);
     if (!target.startsWith("https:") || !enabled) { location.replace(target); if (target.split("#")[0] === location.href.split("#")[0]) location.reload(); return; }
     $("#https-spin")?.remove();
@@ -133,7 +133,7 @@ async function toggleHttps(input, info) {
       « Paramètres avancés › Continuer » (ou « Afficher les détails › visiter ce site web » sur iPhone).
       Ensuite, installe le certificat depuis cette page pour ne plus jamais le voir.`);
     const go = $("#https-go");
-    go.innerHTML = `<a class="btn primary" href="${esc(target)}">${icon("lock")} Ouvrir Onde en HTTPS</a>`;
+    go.innerHTML = `<a class="btn primary" href="${esc(target)}">${icon("lock")} Ouvrir Loom en HTTPS</a>`;
     go.querySelector("a").addEventListener("click", (e) => { e.preventDefault(); location.replace(target); });
   } catch (err) {
     dlg.close();
