@@ -377,7 +377,13 @@ document.addEventListener("click", (e) => {
 }, true);
 
 // ======================================================================== barre de lecture
-const seekEls = $$(".p-seek");
+let pipWin = null; // fenêtre PiP du navigateur (mini-lecteur « sorti » de l'appli)
+// comme $$(sel), mais atteint aussi la fenêtre PiP quand elle est ouverte : les render* ci-dessous
+// habillent la carte dans la page ET la fenêtre toujours-visible en même temps
+const $$P = (sel) => pipWin && !pipWin.closed
+  ? [...$$(sel), ...pipWin.document.querySelectorAll(sel)]
+  : [...$$(sel)];
+const seekEls = () => $$P(".p-seek");
 const volEl = $(".p-vol");
 let seeking = false;
 
@@ -388,8 +394,8 @@ function renderTrack() {
     el.textContent = t ? t.title : "";
     if (el.tagName === "A") el.href = t ? `#/album/${t.albumId}` : "#/";
   });
-  $$(".p-artist").forEach((el) => { el.innerHTML = t ? artistLinks(t) : ""; });
-  $$(".p-cover").forEach((el) => {
+  $$P(".p-artist").forEach((el) => { el.innerHTML = t ? artistLinks(t) : ""; });
+  $$P(".p-cover").forEach((el) => {
     const big = el.closest(".np-art");
     const blur = el.classList.contains("np-blur");
     const pip = el.classList.contains("pip-art");
@@ -428,7 +434,7 @@ $(".np-next")?.addEventListener("click", (e) => {
 });
 function renderLike() {
   const t = player.current;
-  $$(".p-like").forEach((b) => {
+  $$P(".p-like").forEach((b) => {
     b.classList.toggle("on", !!t?.liked);
     b.innerHTML = icon(t?.liked ? "heart-fill" : "heart");
     b.setAttribute("aria-label", t?.liked ? "Retirer des titres likés" : "Liker");
@@ -460,11 +466,11 @@ function markPlaying() {
     if (on && !eq) holder.insertAdjacentHTML("beforeend", `<span class="cv-eq eq"><i></i><i></i><i></i></span>`);
     if (!on && eq) eq.remove();
   });
-  $$(".eq").forEach((e) => e.classList.toggle("paused", player.paused));
+  $$P(".eq").forEach((e) => e.classList.toggle("paused", player.paused));
 }
 function renderState() {
   const paused = player.paused;
-  $$(".p-play").forEach((b) => {
+  $$P(".p-play").forEach((b) => {
     b.innerHTML = icon(paused ? "play" : "pause");
     b.setAttribute("aria-label", paused ? "Lecture" : "Pause");
   });
@@ -475,9 +481,9 @@ function renderState() {
     const want = on ? "pause" : "play";
     if (b.dataset.icon !== want) { b.innerHTML = icon(want); b.dataset.icon = want; }
   });
-  $$(".p-shuffle").forEach((b) => b.classList.toggle("on", player.shuffle));
+  $$P(".p-shuffle").forEach((b) => b.classList.toggle("on", player.shuffle));
   $$(".p-smart").forEach((b) => b.classList.toggle("on", player.smart));
-  $$(".p-repeat").forEach((b) => {
+  $$P(".p-repeat").forEach((b) => {
     b.classList.toggle("on", player.repeat !== "off");
     b.innerHTML = icon(player.repeat === "one" ? "repeat-one" : "repeat");
     b.title = { off: "Répéter", all: "Répéter tout", one: "Répéter le titre" }[player.repeat];
@@ -485,22 +491,22 @@ function renderState() {
   const remote = player.mode === "pi";
   const wireless = !remote && (cast.airplayOn || cast.remoteOn);
   playerEl.classList.toggle("remote", remote);
-  $$(".p-device").forEach((b) => b.classList.toggle("on", remote || wireless));
-  $$(".p-device-name").forEach((s) => { s.textContent = remote ? "Raspberry Pi" : cast.airplayOn ? "AirPlay" : cast.remoteOn ? "Chromecast" : "Ce navigateur"; });
-  $$(".eq").forEach((e) => e.classList.toggle("paused", paused));
+  $$P(".p-device").forEach((b) => b.classList.toggle("on", remote || wireless));
+  $$P(".p-device-name").forEach((s) => { s.textContent = remote ? "Raspberry Pi" : cast.airplayOn ? "AirPlay" : cast.remoteOn ? "Chromecast" : "Ce navigateur"; });
+  $$P(".eq").forEach((e) => e.classList.toggle("paused", paused));
   const t = player.current;
   document.title = t && !paused ? `${t.title} • ${t.artist}` : pageTitle;
-  $$(".p-prev, .p-next").forEach((b) => { b.disabled = !player.hasTrack; });
+  $$P(".p-prev, .p-next").forEach((b) => { b.disabled = !player.hasTrack; });
 }
 function renderTime() {
   const pos = player.position;
   const dur = player.duration;
   const pct = dur ? Math.min(100, (pos / dur) * 100) : 0;
   if (!seeking) {
-    seekEls.forEach((s) => { s.value = Math.round(pct * 10); s.style.setProperty("--p", `${pct}%`); });
-    $$(".p-cur").forEach((el) => { el.textContent = fmtTime(pos); });
+    seekEls().forEach((s) => { s.value = Math.round(pct * 10); s.style.setProperty("--p", `${pct}%`); });
+    $$P(".p-cur").forEach((el) => { el.textContent = fmtTime(pos); });
   }
-  $$(".p-dur").forEach((el) => { el.textContent = fmtTime(dur); });
+  $$P(".p-dur").forEach((el) => { el.textContent = fmtTime(dur); });
   const bar = $(".p-bar");
   if (bar) bar.style.width = `${pct}%`;
 }
@@ -519,13 +525,13 @@ player.addEventListener("queue", () => { if (!queuePanel.hidden) renderQueueInto
 player.addEventListener("problem", (e) => toast(e.detail, { error: true }));
 setInterval(() => { if (!player.paused && !document.hidden) renderTime(); }, 250);
 
-seekEls.forEach((s) => {
+const bindSeek = (s) => {
   s.addEventListener("pointerdown", () => { seeking = true; s.classList.add("drag"); });
   s.addEventListener("input", () => {
     seeking = true;
     const pct = s.value / 10;
     s.style.setProperty("--p", `${pct}%`);
-    $$(".p-cur").forEach((el) => { el.textContent = fmtTime((pct / 100) * player.duration); });
+    $$P(".p-cur").forEach((el) => { el.textContent = fmtTime((pct / 100) * player.duration); });
   });
   s.addEventListener("change", () => {
     player.seek((s.value / 1000) * player.duration);
@@ -536,28 +542,34 @@ seekEls.forEach((s) => {
   s.addEventListener("pointerup", endDrag);
   s.addEventListener("pointercancel", endDrag);
   s.addEventListener("blur", endDrag);
-});
+};
+$$(".p-seek").forEach(bindSeek);
 volEl.addEventListener("input", () => player.setVolume(volEl.value / 100));
 volEl.addEventListener("wheel", (e) => { e.preventDefault(); player.setVolume(player.volume + (e.deltaY < 0 ? 0.05 : -0.05)); }, { passive: false });
 $(".p-mute").addEventListener("click", () => player.toggleMute());
-$$(".p-play").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); unlocked = true; player.toggle(); }));
-$$(".p-next").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.next(); }));
-$$(".p-prev").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.prev(); }));
-$$(".p-shuffle").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleShuffle(); }));
-$$(".p-smart").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleSmart(); }));
-$$(".p-repeat").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.cycleRepeat(); }));
-$$(".p-like").forEach((b) => b.addEventListener("click", async (e) => {
-  e.stopPropagation();
-  if (!player.current) return;
-  try { const on = await toggleLike(player.currentId); toast(on ? "Ajouté aux titres likés" : "Retiré des titres likés"); } catch (err) { toastError(err); }
-}));
-$$(".p-queue, .np-queue-btn").forEach((b) => b.addEventListener("click", (e) => {
-  e.stopPropagation();
-  if (b.classList.contains("np-queue-btn") && phoneNP()) { scrollNP("#np-queue"); return; }
-  toggleQueue();
-}));
-$$(".p-device").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); deviceMenu(b); }));
-$$(".p-open").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openNP(); }));
+// commandes du lecteur : branchées sur le document principal ET sur la fenêtre PiP (clone)
+function bindControls(doc) {
+  const $$D = (sel) => doc.querySelectorAll(sel);
+  $$D(".p-play").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); unlocked = true; player.toggle(); }));
+  $$D(".p-next").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.next(); }));
+  $$D(".p-prev").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.prev(); }));
+  $$D(".p-shuffle").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleShuffle(); }));
+  $$D(".p-smart").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.toggleSmart(); }));
+  $$D(".p-repeat").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); player.cycleRepeat(); }));
+  $$D(".p-like").forEach((b) => b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!player.current) return;
+    try { const on = await toggleLike(player.currentId); toast(on ? "Ajouté aux titres likés" : "Retiré des titres likés"); } catch (err) { toastError(err); }
+  }));
+  $$D(".p-queue, .np-queue-btn").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (b.classList.contains("np-queue-btn") && phoneNP()) { scrollNP("#np-queue"); return; }
+    toggleQueue();
+  }));
+  $$D(".p-device").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); deviceMenu(b); }));
+  $$D(".p-open").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openNP(); }));
+}
+bindControls(document);
 
 // ======================================================================== mini-lecteur (PiP)
 const pipEl = $("#pip");
@@ -569,9 +581,45 @@ function togglePip(force) {
   $(".p-pip")?.classList.toggle("on", show);
   if (show) storage.set("onde.pip", "1"); else storage.set("onde.pip", "0");
 }
-$(".p-pip")?.addEventListener("click", (e) => { e.stopPropagation(); togglePip(); });
+$(".p-pip")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (pipWin && !pipWin.closed) { pipWin.close(); return; } // déjà sorti : on le rentre
+  togglePip();
+});
 $(".pip-close", pipEl)?.addEventListener("click", () => togglePip(false));
-$(".pip-min", pipEl)?.addEventListener("click", () => togglePip(false));
+// « sortir de l'appli » : vraie fenêtre PiP du navigateur (Chrome/Edge sur PC), toujours visible
+// au-dessus des autres — même quand la fenêtre Loom est réduite. Le son continue de venir de la
+// page d'origine ; la fenêtre n'affiche que les commandes, branchées sur ce lecteur.
+async function popoutPip() {
+  if (!("documentPictureInPicture" in window)) {
+    toast("Ton navigateur ne sait pas sortir le lecteur (il faut Chrome ou Edge sur PC) — la carte reste dans la page");
+    return;
+  }
+  if (pipWin && !pipWin.closed) { pipWin.close(); return; }
+  const w = await window.documentPictureInPicture.requestWindow({ width: 360, height: 470 });
+  pipWin = w;
+  w.document.title = "Loom — mini-lecteur";
+  // mêmes variables de thème (dataset) + mêmes feuilles de style + mêmes icônes que la page
+  for (const [k, v] of Object.entries(document.documentElement.dataset)) w.document.documentElement.dataset[k] = v;
+  document.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => w.document.head.append(el.cloneNode(true)));
+  const sym = document.querySelector("body > svg[aria-hidden]");
+  if (sym) w.document.body.append(sym.cloneNode(true));
+  const card = pipEl.cloneNode(true);
+  card.hidden = false;
+  card.classList.add("free");
+  card.querySelector(".pip-head")?.remove(); // la fenêtre se déplace comme une vraie fenêtre : pas de poignée
+  w.document.body.append(card);
+  w.document.body.style.margin = "0";
+  bindControls(w.document);
+  w.document.querySelectorAll(".p-seek").forEach(bindSeek);
+  renderTrack(); renderState(); renderTime();
+  w.addEventListener("pagehide", () => {
+    if (pipWin === w) pipWin = null;
+    renderState();
+    if (player.hasTrack) togglePip(true); // la carte revient dans la page
+  });
+}
+$(".pip-out", pipEl)?.addEventListener("click", (e) => { e.stopPropagation(); popoutPip(); });
 const openFromPip = (e) => { e.stopPropagation(); togglePip(false); openNP(); };
 $(".pip-stage", pipEl)?.addEventListener("click", openFromPip);
 $(".pip-stage", pipEl)?.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openFromPip(e); });

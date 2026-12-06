@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.8": [
+    ["expand", "Le mini-lecteur sort de l'appli", "Le bouton flèche de la carte PiP ouvre une vraie petite fenêtre du navigateur, toujours visible — même Loom réduit ou devant une autre appli (Chrome/Edge sur PC)."],
+  ],
   "1.4.7": [
     ["mini", "Spotify desktop au pixel près", "Pill de recherche centrée dans la barre du haut, sections d'accueil en grilles de cartes carrées avec « Tout afficher », sidebar et barre de lecture alignées sur la référence."],
     ["expand", "Mini-lecteur flottant (PiP)", "Le nouveau bouton dans la barre de lecture ouvre une petite carte déplaçable : pochette sur fond flouté, titre, progression et commandes — sans quitter la page."],

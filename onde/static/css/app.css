@@ -1731,3 +1731,8 @@ img.cover-img:not(.ld) { opacity: 0; }
 .pip-side { display: flex; align-items: center; gap: 2px; }
 .pip-side .icon-btn .ic { width: 17px; height: 17px; }
 @media (max-width: 960px) { #pip { display: none !important; } }
+/* fenêtre PiP « sortie » de l'appli : la carte devient le contenu de la fenêtre du navigateur */
+#pip.free {
+  position: static; right: auto; bottom: auto; width: auto; margin: 0; padding: 12px;
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+}
