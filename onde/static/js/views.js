@@ -83,7 +83,7 @@ export async function home(el) {
   const tabs = {
     tout: () => am
       ? `${heroCard}
-        ${shelf("Remis au premier plan", [...d.recentlyPlayed, ...d.recentAlbums].slice(0, 12).map((a) => albumCard(a)))}
+        ${shelf("Lancés récemment", [...d.recentlyPlayed, ...d.recentAlbums].slice(0, 12).map((a) => albumCard(a)))}
         ${shelf("Fait pour toi", (d.mixes || []).map(mixCard))}
         ${topTracks}
         ${wrapped}`

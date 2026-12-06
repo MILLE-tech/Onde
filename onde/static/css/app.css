@@ -307,7 +307,7 @@ img { display: block; }
 .greet { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 8px 0 18px; }
 
 /* tuiles rapides (accueil) */
-.quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 22px; }
+.quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-bottom: 22px; }
 .qt {
   position: relative; display: flex; align-items: center; gap: 0; height: 56px; background: var(--elev);
   border-radius: 10px; overflow: hidden; transition: background .2s; font-size: 13px; font-weight: 700; line-height: 1.2;
