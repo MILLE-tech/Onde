@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.9": [
+    ["expand", "PiP : la fenêtre qui reste", "Le mini-lecteur sorti utilise maintenant la fenêtre PiP vidéo du navigateur (comme YouTube) : toujours au-dessus, même Loom réduit — pochette, titre, progression et boutons du système."],
+  ],
   "1.4.8": [
     ["expand", "Le mini-lecteur sort de l'appli", "Le bouton flèche de la carte PiP ouvre une vraie petite fenêtre du navigateur, toujours visible — même Loom réduit ou devant une autre appli (Chrome/Edge sur PC)."],
   ],

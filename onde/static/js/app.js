@@ -1,7 +1,7 @@
 // Loom — point d'entrée : routeur, lecteur, barre latérale, raccourcis.
 import { dev } from "./devhooks.js"; // en premier : la console (F7) note tout dès le chargement
 import { api, bus, trackCache, contextTracks, toggleLike, bindPageOwner, hasCachedPages, keptPage } from "./api.js";
-import { $, $$, esc, enc, icon, fmtTime, cover, likedCover, isMobile, storage } from "./util.js";
+import { $, $$, esc, enc, icon, fmtTime, cover, coverUrl, likedCover, isMobile, storage } from "./util.js";
 import { setMe, ensureTerms } from "./profiles.js";
 import { bindResume } from "./resume.js";
 import { bindJam, jamActive, onJam, openJam } from "./jam.js";
@@ -413,6 +413,8 @@ function renderTrack() {
     srcA.href = src?.href || (t ? `#/album/${t.albumId}` : "#/");
     srcA.previousElementSibling.textContent = src?.kind ? `Lecture depuis ${src.kind}` : "Lecture en cours";
   }
+  pipLoadCover(t);
+  pipDraw();
   renderLike();
   markPlaying();
   if (t && !player.paused) document.title = `${t.title} • ${t.artist}`;
@@ -507,6 +509,7 @@ function renderTime() {
     $$P(".p-cur").forEach((el) => { el.textContent = fmtTime(pos); });
   }
   $$P(".p-dur").forEach((el) => { el.textContent = fmtTime(dur); });
+  pipDraw();
   const bar = $(".p-bar");
   if (bar) bar.style.width = `${pct}%`;
 }
@@ -587,38 +590,117 @@ $(".p-pip")?.addEventListener("click", (e) => {
   togglePip();
 });
 $(".pip-close", pipEl)?.addEventListener("click", () => togglePip(false));
-// « sortir de l'appli » : vraie fenêtre PiP du navigateur (Chrome/Edge sur PC), toujours visible
-// au-dessus des autres — même quand la fenêtre Loom est réduite. Le son continue de venir de la
-// page d'origine ; la fenêtre n'affiche que les commandes, branchées sur ce lecteur.
-async function popoutPip() {
-  if (!("documentPictureInPicture" in window)) {
-    toast("Ton navigateur ne sait pas sortir le lecteur (il faut Chrome ou Edge sur PC) — la carte reste dans la page");
-    return;
-  }
-  if (pipWin && !pipWin.closed) { pipWin.close(); return; }
-  const w = await window.documentPictureInPicture.requestWindow({ width: 360, height: 470 });
-  pipWin = w;
-  w.document.title = "Loom — mini-lecteur";
-  // mêmes variables de thème (dataset) + mêmes feuilles de style + mêmes icônes que la page
-  for (const [k, v] of Object.entries(document.documentElement.dataset)) w.document.documentElement.dataset[k] = v;
-  document.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => w.document.head.append(el.cloneNode(true)));
-  const sym = document.querySelector("body > svg[aria-hidden]");
-  if (sym) w.document.body.append(sym.cloneNode(true));
-  const card = pipEl.cloneNode(true);
-  card.hidden = false;
-  card.classList.add("free");
-  card.querySelector(".pip-head")?.remove(); // la fenêtre se déplace comme une vraie fenêtre : pas de poignée
-  w.document.body.append(card);
-  w.document.body.style.margin = "0";
-  bindControls(w.document);
-  w.document.querySelectorAll(".p-seek").forEach(bindSeek);
-  renderTrack(); renderState(); renderTime();
-  w.addEventListener("pagehide", () => {
-    if (pipWin === w) pipWin = null;
-    renderState();
-    if (player.hasTrack) togglePip(true); // la carte revient dans la page
-  });
+// « sortir de l'appli » : fenêtre vidéo PiP du navigateur (le mécanisme de YouTube) — toujours
+// au-dessus, même Loom réduit ou devant une autre appli. On y dessine pochette, titre, artiste et
+// progression sur un canvas ; les boutons play/pause/next/prev de la fenêtre parlent au lecteur
+// via Media Session. (L'API Document PiP est gardée en secours pour les navigateurs sans vidéo PiP.)
+const pipVideo = $("#pip-video");
+let pipCanvas = null, pipCtx = null, pipImg = null, pipImgKey = null, pipActive = false;
+
+function pipLoadCover(t) {
+  const key = t && t.cover ? t.cover : "";
+  if (pipImgKey === key) return;
+  pipImgKey = key;
+  pipImg = null;
+  if (!key) { pipDraw(); return; }
+  const img = new Image();
+  img.onload = () => { if (pipImgKey === key) { pipImg = img; pipDraw(); } };
+  img.src = coverUrl(key, 512);
 }
+
+function pipText(g, txt, x, y, max) {
+  if (g.measureText(txt).width <= max) { g.fillText(txt, x, y); return; }
+  while (txt.length > 1 && g.measureText(`${txt}…`).width > max) txt = txt.slice(0, -1);
+  g.fillText(`${txt}…`, x, y);
+}
+
+function pipDraw() {
+  if (!pipActive || !pipCtx) return;
+  const t = player.current;
+  const g = pipCtx, W = pipCanvas.width, H = pipCanvas.height;
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  g.fillStyle = "#101013"; g.fillRect(0, 0, W, H);
+  if (pipImg && pipImg.complete && pipImg.naturalWidth) {
+    // fond : pochette floutée, assombrie
+    g.save(); g.filter = "blur(42px)"; g.globalAlpha = .85;
+    const s = Math.max(W / pipImg.naturalWidth, H / pipImg.naturalHeight) * 1.25;
+    g.drawImage(pipImg, (W - pipImg.naturalWidth * s) / 2, (H - pipImg.naturalHeight * s) / 2, pipImg.naturalWidth * s, pipImg.naturalHeight * s);
+    g.restore();
+    g.fillStyle = "#000000a6"; g.fillRect(0, 0, W, H);
+    // pochette centrale arrondie
+    const S = Math.round(H * .52), x = Math.round((W - S) / 2), y = Math.round(H * .12), r = 18;
+    g.save(); rr(x, y, S, S, r); g.clip(); g.drawImage(pipImg, x, y, S, S); g.restore();
+  }
+  g.textAlign = "center";
+  g.fillStyle = "#fff"; g.font = "700 34px -apple-system, 'Segoe UI', system-ui, sans-serif";
+  pipText(g, t?.title || "", W / 2, H * .78, W - 70);
+  g.fillStyle = "#a7a7a7"; g.font = "500 24px -apple-system, 'Segoe UI', system-ui, sans-serif";
+  pipText(g, t?.artist || "", W / 2, H * .78 + 36, W - 70);
+  // progression + temps
+  const pct = player.duration ? Math.min(1, player.position / player.duration) : 0;
+  const bw = W - 120, bx = 60, by = H - 44;
+  g.fillStyle = "#ffffff40"; g.fillRect(bx, by, bw, 5);
+  g.fillStyle = "#fff"; g.fillRect(bx, by, bw * pct, 5);
+  g.font = "500 20px -apple-system, 'Segoe UI', system-ui, sans-serif"; g.fillStyle = "#a7a7a7";
+  g.textAlign = "left"; g.fillText(fmtTime(player.position), bx, by - 12);
+  g.textAlign = "right"; g.fillText(fmtTime(player.duration), bx + bw, by - 12);
+}
+
+async function popoutPip() {
+  if (!player.hasTrack) return;
+  if (document.pictureInPictureElement) { await document.exitPictureInPicture().catch(() => {}); return; }
+  try {
+    if (!pipCanvas) {
+      pipCanvas = document.createElement("canvas");
+      pipCanvas.width = 640; pipCanvas.height = 480;
+      pipCtx = pipCanvas.getContext("2d");
+      pipVideo.srcObject = pipCanvas.captureStream(24);
+    }
+    pipActive = true;
+    pipLoadCover(player.current);
+    pipDraw();
+    await pipVideo.play().catch(() => {});
+    await pipVideo.requestPictureInPicture();
+    togglePip(false); // la carte dans la page se range : la fenêtre système prend le relais
+  } catch (err) {
+    pipActive = false;
+    // repli : Document PiP (Chrome/Edge récents) si la vidéo PiP est refusée
+    if ("documentPictureInPicture" in window) return popoutDoc();
+    toast("Impossible d'ouvrir le mini-lecteur flottant ici");
+  }
+}
+
+// secours : fenêtre Document PiP (mêmes commandes que la carte, copiées dans la fenêtre)
+async function popoutDoc() {
+  try {
+    const w = await window.documentPictureInPicture.requestWindow({ width: 360, height: 470 });
+    pipWin = w;
+    w.document.title = "Loom — mini-lecteur";
+    for (const [k, v] of Object.entries(document.documentElement.dataset)) w.document.documentElement.dataset[k] = v;
+    document.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => w.document.head.append(el.cloneNode(true)));
+    const sym = document.querySelector("body > svg[aria-hidden]");
+    if (sym) w.document.body.append(sym.cloneNode(true));
+    const card = pipEl.cloneNode(true);
+    card.hidden = false;
+    card.classList.add("free");
+    card.querySelector(".pip-head")?.remove();
+    w.document.body.append(card);
+    w.document.body.style.margin = "0";
+    bindControls(w.document);
+    w.document.querySelectorAll(".p-seek").forEach(bindSeek);
+    renderTrack(); renderState(); renderTime();
+    w.addEventListener("pagehide", () => {
+      if (pipWin === w) pipWin = null;
+      renderState();
+      if (player.hasTrack) togglePip(true);
+    });
+  } catch { toast("Impossible d'ouvrir le mini-lecteur flottant ici"); }
+}
+
+pipVideo?.addEventListener("leavepictureinpicture", () => {
+  pipActive = false;
+  if (player.hasTrack) togglePip(true); // la carte revient dans la page
+});
 $(".pip-out", pipEl)?.addEventListener("click", (e) => { e.stopPropagation(); popoutPip(); });
 const openFromPip = (e) => { e.stopPropagation(); togglePip(false); openNP(); };
 $(".pip-stage", pipEl)?.addEventListener("click", openFromPip);
