@@ -89,8 +89,8 @@ export async function home(el) {
         ${wrapped}`
       : `<div class="quick">${quick.map(qt).join("")}</div>
       ${wrapped}
-      ${shelf("Tes mixes", (d.mixes || []).map(mixCard))}
-      ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)))}
+      ${shelf("Tes mixes", (d.mixes || []).map(mixCard), "#/library/playlists")}
+      ${shelf("Écoutés récemment", d.recentlyPlayed.map((a) => albumCard(a)), "#/library/albums")}
       ${topTracks}`,
     musique: () => `${shelf("Ajoutés récemment", d.recentAlbums.map((a) => albumCard(a)), "#/library/albums")}
       ${shelf("Tes artistes", d.artists.map(artistCard), "#/library/artists")}

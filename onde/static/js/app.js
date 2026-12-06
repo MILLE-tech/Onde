@@ -132,6 +132,7 @@ const router = {
     }
     // (barre du haut et contenu changent ENSEMBLE : avant, la barre bougeait pendant le chargement, puis la page sautait)
     document.body.classList.toggle("deep", !["home", "search", "library", "jam", "import", "stats", "downloads", "asks", "dashboard"].includes(name));
+    updateTopSearch(name);
     view.replaceChildren(el);
     el.classList.add("page-in");
     lastRender.offline = offline.active;
@@ -172,6 +173,13 @@ addEventListener("click", (e) => {
   }
 }, true);
 
+// pill de recherche centrée dans la barre du haut : façon Spotify desktop, seulement sur l'accueil
+// (et en style Spotify : le style Apple garde sa propre barre dans la page)
+function updateTopSearch(name) {
+  const pill = $("#top-search");
+  if (!pill) return;
+  pill.hidden = !(name === "home" && !isMobile() && document.documentElement.dataset.npstyle !== "apple");
+}
 function setColor(c) { main.style.setProperty("--c", c); }
 function setTopTitle(title, key = null) {
   topTitleKey = title ? key : null;
@@ -384,8 +392,11 @@ function renderTrack() {
   $$(".p-cover").forEach((el) => {
     const big = el.closest(".np-art");
     const blur = el.classList.contains("np-blur");
-    el.innerHTML = t ? cover(t.cover, big ? 768 : blur ? 96 : 96, t.album, "note") : "";
+    const pip = el.classList.contains("pip-art");
+    el.innerHTML = t ? cover(t.cover, big ? 768 : pip ? 512 : 96, t.album, "note") : "";
   });
+  if (!t && !pipEl.hidden) pipEl.hidden = true; // plus de lecture : le mini-lecteur se range
+  else if (t && pipEl.hidden && storage.get("onde.pip", "0") === "1") { pipEl.hidden = false; $(".p-pip")?.classList.add("on"); }
   const c = t?.color || "#3b3355";
   np.style.setProperty("--c", c);
   playerEl.style.setProperty("--pc", c);
@@ -547,6 +558,55 @@ $$(".p-queue, .np-queue-btn").forEach((b) => b.addEventListener("click", (e) => 
 }));
 $$(".p-device").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); deviceMenu(b); }));
 $$(".p-open").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openNP(); }));
+
+// ======================================================================== mini-lecteur (PiP)
+const pipEl = $("#pip");
+let pipDrag = null;
+function togglePip(force) {
+  const show = force ?? pipEl.hidden;
+  if (show && !player.hasTrack) { toast("Lance un titre d'abord : le mini-lecteur suit la lecture"); return; }
+  pipEl.hidden = !show;
+  $(".p-pip")?.classList.toggle("on", show);
+  if (show) storage.set("onde.pip", "1"); else storage.set("onde.pip", "0");
+}
+$(".p-pip")?.addEventListener("click", (e) => { e.stopPropagation(); togglePip(); });
+$(".pip-close", pipEl)?.addEventListener("click", () => togglePip(false));
+$(".pip-min", pipEl)?.addEventListener("click", () => togglePip(false));
+const openFromPip = (e) => { e.stopPropagation(); togglePip(false); openNP(); };
+$(".pip-stage", pipEl)?.addEventListener("click", openFromPip);
+$(".pip-stage", pipEl)?.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openFromPip(e); });
+// déplacement : poignée de points (la position est retenue d'une session à l'autre)
+$(".pip-head", pipEl)?.addEventListener("pointerdown", (e) => {
+  if (e.target.closest("button") || e.button !== 0) return;
+  pipDrag = { x: e.clientX, y: e.clientY, l: pipEl.offsetLeft, t: pipEl.offsetTop };
+  pipEl.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+pipEl.addEventListener("pointermove", (e) => {
+  if (!pipDrag) return;
+  const l = Math.min(innerWidth - pipEl.offsetWidth - 8, Math.max(8, pipDrag.l + e.clientX - pipDrag.x));
+  const t = Math.min(innerHeight - pipEl.offsetHeight - 8, Math.max(8, pipDrag.t + e.clientY - pipDrag.y));
+  pipEl.style.left = `${l}px`; pipEl.style.top = `${t}px`;
+  pipEl.style.right = "auto"; pipEl.style.bottom = "auto";
+});
+pipEl.addEventListener("pointerup", () => {
+  if (!pipDrag) return;
+  pipDrag = null;
+  storage.set("onde.pip.pos", `${pipEl.style.left}|${pipEl.style.top}`);
+});
+pipEl.addEventListener("pointercancel", () => { pipDrag = null; });
+// position retenue (si l'écran a rétréci, on ramène la carte dans le cadre)
+try {
+  const pos = storage.get("onde.pip.pos", "");
+  const [l, t] = String(pos).split("|");
+  if (l && t) {
+    pipEl.style.left = `${Math.min(parseInt(l, 10) || 8, Math.max(8, innerWidth - 348))}px`;
+    pipEl.style.top = `${Math.min(parseInt(t, 10) || 8, Math.max(8, innerHeight - 120))}px`;
+    pipEl.style.right = "auto"; pipEl.style.bottom = "auto";
+  }
+} catch { /* position par défaut */ }
+
+// ======================================================================== appareils
 playerEl.addEventListener("click", (e) => {
   if (isMobile() && !e.target.closest("button, a, input")) openNP();
 });

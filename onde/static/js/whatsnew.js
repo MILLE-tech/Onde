@@ -3,6 +3,10 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.7": [
+    ["mini", "Spotify desktop au pixel près", "Pill de recherche centrée dans la barre du haut, sections d'accueil en grilles de cartes carrées avec « Tout afficher », sidebar et barre de lecture alignées sur la référence."],
+    ["expand", "Mini-lecteur flottant (PiP)", "Le nouveau bouton dans la barre de lecture ouvre une petite carte déplaçable : pochette sur fond flouté, titre, progression et commandes — sans quitter la page."],
+  ],
   "1.3.9": [
     ["user", "Playlists partagées", "Partage une playlist avec d'autres profils : ils y ajoutent, retirent et réordonnent des titres, tu gardes la main sur le reste."],
     ["chart", "Écoutes propres à chaque profil", "L'accueil, les mixes et les playlists intelligentes ne tiennent plus compte de ce qu'écoutent les autres profils."],
