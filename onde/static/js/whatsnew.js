@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.13": [
+    ["queue", "PiP : s'adapte à ta fenêtre", "Le mini-lecteur épouse maintenant la taille exacte de la fenêtre (même si Chrome a gardé l'ancien format) : en paysage la file d'attente est à droite, en portrait le titre passe à côté de la pochette et la file se met en bas. Redimensionne-la, tout suit."],
+  ],
   "1.4.12": [
     ["queue", "PiP : la fenêtre mini-lecteur de Spotify", "Le mini-lecteur flottant adopte le format de la fenêtre Spotify : pochette en haut à gauche, titre et artiste, barre de progression pleine largeur, rangée ⏮ ▶ ⏭ avec cœur vert, et la file d'attente des titres à venir à droite."],
   ],

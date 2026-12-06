@@ -617,68 +617,86 @@ function pipText(g, txt, x, y, max) {
   g.fillText(`${txt}…`, x, y);
 }
 
+function pipSyncSize() {
+  // le canvas épouse la vraie taille de la fenêtre PiP (Chrome la retient d'une fois à l'autre)
+  const w = pipVideo.pictureInPictureWindow;
+  if (w && w.width > 0 && w.height > 0 && (pipCanvas.width !== w.width || pipCanvas.height !== w.height)) {
+    pipCanvas.width = w.width; pipCanvas.height = w.height;
+  }
+}
+
 function pipDraw() {
   if (!pipActive || !pipCtx) return;
+  pipSyncSize();
   const t = player.current;
   const g = pipCtx, W = pipCanvas.width, H = pipCanvas.height;
   const rr = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) { g.roundRect(x, y, w, h, r); return; } g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  // mini-lecteur façon Spotify : fond sombre uni, pochette en haut a gauche, file d'attente a droite
+  const s = Math.min(W, H) / 700; // échelle des textes et icônes
+  const m = Math.round(Math.min(W, H) * .055);
+  const land = W >= H * 1.02; // paysage : file d'attente à droite ; portrait : file en bas
+  const QX = land ? Math.round(W * .585) : W; // fin de la zone principale
   g.fillStyle = "#212124"; g.fillRect(0, 0, W, H);
-  const QX = Math.round(W * .58); // bord du panneau file d'attente
-  // pochette grande, coins arrondis, ombre portee
-  const S = Math.round(W * .33), x = 28, y = 28, r = 12;
+  // pochette en haut à gauche, coins arrondis, ombre
+  const S = Math.round(land ? Math.min(H * .40, QX * .52) : W * .34);
+  const x = m, y = m, r = Math.round(10 * s) + 2;
   if (pipImg && pipImg.complete && pipImg.naturalWidth) {
     g.save();
-    g.shadowColor = "#000000aa"; g.shadowBlur = 30; g.shadowOffsetY = 10;
+    g.shadowColor = "#000000aa"; g.shadowBlur = 26 * s; g.shadowOffsetY = 9 * s;
     rr(x, y, S, S, r); g.fillStyle = "#151518"; g.fill();
     g.restore();
     g.save(); rr(x, y, S, S, r); g.clip(); g.drawImage(pipImg, x, y, S, S); g.restore();
   } else {
     rr(x, y, S, S, r); g.fillStyle = "#2c2c30"; g.fill();
   }
-  // titre + artiste sous la pochette (zone de gauche)
+  // titre + artiste (sous la pochette en paysage, à droite en portrait comme la fenêtre mini de Spotify)
+  const tx = land ? m + 12 : x + S + 24 * s;
+  const ty = land ? y + S + 64 * s : y + S * .44;
   g.textAlign = "left";
-  g.fillStyle = "#fff"; g.font = "700 38px 'Segoe UI', system-ui, sans-serif";
-  pipText(g, t?.title || "", 40, y + S + 82, QX - 110);
-  g.fillStyle = "#a7a7a7"; g.font = "500 25px 'Segoe UI', system-ui, sans-serif";
-  pipText(g, t?.artist || "", 40, y + S + 130, QX - 110);
-  // separation discrete avec le panneau de droite
-  g.fillStyle = "#ffffff14"; g.fillRect(QX - 14, 28, 2, H - 56);
-  // barre de progression pleine largeur (zone de gauche) + temps
+  g.fillStyle = "#fff"; g.font = `700 ${Math.round(land ? 36 * s : 30 * s)}px 'Segoe UI', system-ui, sans-serif`;
+  pipText(g, t?.title || "", tx, ty, (land ? QX : W) - tx - m);
+  g.fillStyle = "#a7a7a7"; g.font = `500 ${Math.round(land ? 24 * s : 20 * s)}px 'Segoe UI', system-ui, sans-serif`;
+  pipText(g, t?.artist || "", tx, ty + (land ? 46 : 38) * s, (land ? QX : W) - tx - m);
+  if (land) { g.fillStyle = "#ffffff14"; g.fillRect(QX - 14 * s, m, 2, H - m * 2); }
+  // barre de progression + temps
+  const by = land ? y + S + 200 * s : y + S + 64 * s;
+  const bx = m, bw = QX - m * 2;
   const pct = player.duration ? Math.min(1, player.position / player.duration) : 0;
-  const bx = 40, bw = QX - 110, by = y + S + 212;
-  rr(bx, by - 3, bw, 6, 3); g.fillStyle = "#ffffff38"; g.fill();
-  if (pct > 0) { rr(bx, by - 3, Math.max(8, bw * pct), 6, 3); g.fillStyle = "#fff"; g.fill(); }
-  g.font = "500 20px 'Segoe UI', system-ui, sans-serif"; g.fillStyle = "#a7a7a7";
-  g.fillText(fmtTime(player.position), bx, by + 36);
-  g.textAlign = "right"; g.fillText(fmtTime(player.duration), bx + bw, by + 36);
-  // commandes : cercle blanc play/pause, precedent et suivant, coeur (vert si like), points
-  const cy = by + 122, ic = "#c9c9c9";
-  const tri = (cx, dir) => { g.beginPath(); g.moveTo(cx + 10 * dir, cy - 13); g.lineTo(cx - 10 * dir, cy); g.lineTo(cx + 10 * dir, cy + 13); g.closePath(); g.fill(); };
-  g.fillStyle = ic; tri(160, -1); g.fillRect(172, cy - 13, 4, 26);
-  g.beginPath(); g.arc(258, cy, 38, 0, 7); g.fillStyle = "#fff"; g.fill();
+  rr(bx, by - 3 * s, bw, 6 * s, 3 * s); g.fillStyle = "#ffffff38"; g.fill();
+  if (pct > 0) { rr(bx, by - 3 * s, Math.max(8 * s, bw * pct), 6 * s, 3 * s); g.fillStyle = "#fff"; g.fill(); }
+  g.font = `500 ${Math.round(19 * s)}px 'Segoe UI', system-ui, sans-serif`; g.fillStyle = "#a7a7a7";
+  g.fillText(fmtTime(player.position), bx, by + 32 * s);
+  g.textAlign = "right"; g.fillText(fmtTime(player.duration), bx + bw, by + 32 * s);
+  // commandes : ⏮ ▶ (cercle blanc) ⏭ + cœur (vert si liké) + points
+  const cy = land ? by + 108 * s : by + 96 * s;
+  const ic = "#c9c9c9", pr = Math.round(34 * s);
+  const tri = (cx, dir) => { const d = 10 * s, h = 13 * s; g.beginPath(); g.moveTo(cx + d * dir, cy - h); g.lineTo(cx - d * dir, cy); g.lineTo(cx + d * dir, cy + h); g.closePath(); g.fill(); };
+  g.fillStyle = ic;
+  const pcx = land ? QX * .44 : W / 2;
+  tri(pcx - 100 * s, -1); g.fillRect(pcx - 88 * s, cy - 13 * s, 4 * s, 26 * s);
+  g.beginPath(); g.arc(pcx, cy, pr, 0, 7); g.fillStyle = "#fff"; g.fill();
   g.fillStyle = "#111";
-  if (player.paused) tri(262, 1);
-  else { g.fillRect(244, cy - 15, 10, 30); g.fillRect(262, cy - 15, 10, 30); }
-  g.fillStyle = ic; g.fillRect(338, cy - 13, 4, 26); tri(346, 1);
-  const hx = QX - 108, hy = cy;
+  if (player.paused) tri(pcx + 4 * s, 1);
+  else { g.fillRect(pcx - 14 * s, cy - 15 * s, 10 * s, 30 * s); g.fillRect(pcx + 4 * s, cy - 15 * s, 10 * s, 30 * s); }
+  g.fillStyle = ic; g.fillRect(pcx + 82 * s, cy - 13 * s, 4 * s, 26 * s); tri(pcx + 90 * s, 1);
+  const hx = land ? QX - 100 * s : W - m - 34 * s;
   g.fillStyle = t?.liked ? "#1db954" : ic;
   g.beginPath();
-  g.moveTo(hx, hy + 15);
-  g.bezierCurveTo(hx + 22, hy - 5, hx + 14, hy - 22, hx, hy - 9);
-  g.bezierCurveTo(hx - 14, hy - 22, hx - 22, hy - 5, hx, hy + 15);
+  g.moveTo(hx, cy + 15 * s);
+  g.bezierCurveTo(hx + 22 * s, cy - 5 * s, hx + 14 * s, cy - 22 * s, hx, cy - 9 * s);
+  g.bezierCurveTo(hx - 14 * s, cy - 22 * s, hx - 22 * s, cy - 5 * s, hx, cy + 15 * s);
   g.fill();
-  g.fillStyle = ic;
-  for (let i = -1; i <= 1; i++) { g.beginPath(); g.arc(QX - 56, cy + i * 11, 3.4, 0, 7); g.fill(); }
-  // panneau "File d'attente" a droite, titres a venir (titre en vert comme Spotify)
+  if (land) { g.fillStyle = ic; for (let i = -1; i <= 1; i++) { g.beginPath(); g.arc(QX - 50 * s, cy + i * 11 * s, 3.4 * s, 0, 7); g.fill(); } }
+  // file d'attente : panneau à droite (paysage) ou liste en bas (portrait)
+  const qh = land ? null : cy + 66 * s; // y de l'en-tête en portrait
   g.textAlign = "left";
-  g.fillStyle = "#fff"; g.font = "700 26px 'Segoe UI', system-ui, sans-serif";
-  g.fillText("File d'attente", QX + 26, 74);
-  g.fillStyle = "#8f8f8f"; g.font = "500 18px 'Segoe UI', system-ui, sans-serif";
-  pipText(g, player.source?.label || "Lecture en cours", QX + 26, 106, W - QX - 60);
-  let qy = 156;
-  const RH = 64;
-  const n = Math.min(8, Math.floor((H - qy - 24) / RH));
+  g.fillStyle = "#fff"; g.font = `700 ${Math.round(24 * s)}px 'Segoe UI', system-ui, sans-serif`;
+  g.fillText("File d'attente", land ? QX + 24 : m, land ? m + 42 * s : qh);
+  g.fillStyle = "#8f8f8f"; g.font = `500 ${Math.round(17 * s)}px 'Segoe UI', system-ui, sans-serif`;
+  pipText(g, player.source?.label || "Lecture en cours", land ? QX + 24 : m, (land ? m + 42 * s : qh) + 30 * s, (land ? W - QX : W) - m * 2 - 40 * s);
+  let qy = (land ? m + 42 * s : qh) + 74 * s;
+  const RH = Math.round((land ? 60 : 54) * s);
+  const qx0 = land ? QX + 24 : m, qw = (land ? W - QX : W) - qx0 - m - 70 * s;
+  const n = Math.max(0, Math.min(land ? 9 : 3, Math.floor((H - qy - m) / RH)));
   for (let k = 0; k < n; k++) {
     const id = player.queue[player.index + k];
     if (id == null) break;
@@ -686,13 +704,13 @@ function pipDraw() {
     if (!tr) { qy += RH; continue; }
     const cur = k === 0;
     g.fillStyle = cur ? "#1db954" : "#e8e8e8";
-    g.font = (cur ? "700" : "500") + " 23px 'Segoe UI', system-ui, sans-serif";
-    pipText(g, tr.title || "", QX + 26, qy, W - QX - 160);
-    g.fillStyle = "#8f8f8f"; g.font = "500 18px 'Segoe UI', system-ui, sans-serif";
-    pipText(g, tr.artist || "", QX + 26, qy + 30, W - QX - 160);
-    g.fillStyle = "#7a7a7a"; g.font = "500 18px 'Segoe UI', system-ui, sans-serif";
+    g.font = (cur ? "700" : "500") + ` ${Math.round(21 * s)}px 'Segoe UI', system-ui, sans-serif`;
+    pipText(g, tr.title || "", qx0, qy, qw);
+    g.fillStyle = "#8f8f8f"; g.font = `500 ${Math.round(17 * s)}px 'Segoe UI', system-ui, sans-serif`;
+    pipText(g, tr.artist || "", qx0, qy + 27 * s, qw);
+    g.fillStyle = "#7a7a7a"; g.font = `500 ${Math.round(17 * s)}px 'Segoe UI', system-ui, sans-serif`;
     g.textAlign = "right";
-    g.fillText(tr.dur ? fmtTime(tr.dur) : "", W - 30, qy);
+    g.fillText(tr.dur ? fmtTime(tr.dur) : "", land ? W - 26 : W - m, qy);
     g.textAlign = "left";
     qy += RH;
   }
@@ -712,7 +730,9 @@ async function popoutPip() {
     pipDraw();
     await pipVideo.play().catch(() => {});
     await pipVideo.requestPictureInPicture();
+    pipSyncSize(); pipDraw(); // le canvas épouse la fenêtre ouverte par Chrome
     togglePip(false); // la carte dans la page se range : la fenêtre système prend le relais
+    pipVideo.pictureInPictureWindow?.addEventListener?.("resize", () => pipDraw());
     for (const d of [80, 250, 600, 1200]) setTimeout(pipDraw, d); // premières images du flux
   } catch (err) {
     pipActive = false;
