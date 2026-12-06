@@ -586,7 +586,9 @@ function togglePip(force) {
 }
 $(".p-pip")?.addEventListener("click", (e) => {
   e.stopPropagation();
+  if (document.pictureInPictureElement) { document.exitPictureInPicture().catch(() => {}); return; }
   if (pipWin && !pipWin.closed) { pipWin.close(); return; } // déjà sorti : on le rentre
+  if (player.hasTrack && "requestPictureInPicture" in HTMLVideoElement.prototype) { popoutPip(); return; }
   togglePip();
 });
 $(".pip-close", pipEl)?.addEventListener("click", () => togglePip(false));
@@ -595,7 +597,7 @@ $(".pip-close", pipEl)?.addEventListener("click", () => togglePip(false));
 // progression sur un canvas ; les boutons play/pause/next/prev de la fenêtre parlent au lecteur
 // via Media Session. (L'API Document PiP est gardée en secours pour les navigateurs sans vidéo PiP.)
 const pipVideo = $("#pip-video");
-let pipCanvas = null, pipCtx = null, pipImg = null, pipImgKey = null, pipActive = false;
+let pipCanvas = null, pipCtx = null, pipTmp = null, pipImg = null, pipImgKey = null, pipActive = false;
 
 function pipLoadCover(t) {
   const key = t && t.cover ? t.cover : "";
@@ -618,32 +620,49 @@ function pipDraw() {
   if (!pipActive || !pipCtx) return;
   const t = player.current;
   const g = pipCtx, W = pipCanvas.width, H = pipCanvas.height;
-  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  g.fillStyle = "#101013"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#0d0d10"; g.fillRect(0, 0, W, H);
+  let coverBox = null;
   if (pipImg && pipImg.complete && pipImg.naturalWidth) {
-    // fond : pochette floutée, assombrie
-    g.save(); g.filter = "blur(42px)"; g.globalAlpha = .85;
-    const s = Math.max(W / pipImg.naturalWidth, H / pipImg.naturalHeight) * 1.25;
-    g.drawImage(pipImg, (W - pipImg.naturalWidth * s) / 2, (H - pipImg.naturalHeight * s) / 2, pipImg.naturalWidth * s, pipImg.naturalHeight * s);
+    // flou « maison » : pochette réduite à 32 px puis étirée — rendu doux garanti partout
+    if (!pipTmp) { pipTmp = document.createElement("canvas"); pipTmp.width = 32; pipTmp.height = 32; }
+    pipTmp.getContext("2d").drawImage(pipImg, 0, 0, 32, 32);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(pipTmp, -40, -40, W + 80, H + 80);
+    // voile dégradé : plus sombre en bas (lisibilité des textes)
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#00000066"); grad.addColorStop(.55, "#00000099"); grad.addColorStop(1, "#000000e0");
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    // grande pochette nette, coins arrondis, ombre portée
+    const S = Math.round(W * .74), x = Math.round((W - S) / 2), y = Math.round(H * .115), r = 28;
+    coverBox = { x, y, S };
+    g.save();
+    g.shadowColor = "#000000d0"; g.shadowBlur = 46; g.shadowOffsetY = 20;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, S, S, r); else g.rect(x, y, S, S);
+    g.fillStyle = "#151518"; g.fill();
     g.restore();
-    g.fillStyle = "#000000a6"; g.fillRect(0, 0, W, H);
-    // pochette centrale arrondie
-    const S = Math.round(H * .52), x = Math.round((W - S) / 2), y = Math.round(H * .12), r = 18;
-    g.save(); rr(x, y, S, S, r); g.clip(); g.drawImage(pipImg, x, y, S, S); g.restore();
+    g.save();
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, S, S, r); else g.rect(x, y, S, S);
+    g.clip();
+    g.drawImage(pipImg, x, y, S, S);
+    g.restore();
   }
+  // titre + artiste sous la pochette
+  const baseY = coverBox ? coverBox.y + coverBox.S : H * .55;
   g.textAlign = "center";
-  g.fillStyle = "#fff"; g.font = "700 34px -apple-system, 'Segoe UI', system-ui, sans-serif";
-  pipText(g, t?.title || "", W / 2, H * .78, W - 70);
-  g.fillStyle = "#a7a7a7"; g.font = "500 24px -apple-system, 'Segoe UI', system-ui, sans-serif";
-  pipText(g, t?.artist || "", W / 2, H * .78 + 36, W - 70);
+  g.fillStyle = "#fff"; g.font = "700 42px 'Segoe UI', system-ui, sans-serif";
+  pipText(g, t?.title || "", W / 2, Math.min(baseY + 74, H - 150), W - 80);
+  g.fillStyle = "#b8b8b8"; g.font = "500 27px 'Segoe UI', system-ui, sans-serif";
+  pipText(g, t?.artist || "", W / 2, Math.min(baseY + 120, H - 104), W - 80);
   // progression + temps
   const pct = player.duration ? Math.min(1, player.position / player.duration) : 0;
-  const bw = W - 120, bx = 60, by = H - 44;
-  g.fillStyle = "#ffffff40"; g.fillRect(bx, by, bw, 5);
-  g.fillStyle = "#fff"; g.fillRect(bx, by, bw * pct, 5);
-  g.font = "500 20px -apple-system, 'Segoe UI', system-ui, sans-serif"; g.fillStyle = "#a7a7a7";
-  g.textAlign = "left"; g.fillText(fmtTime(player.position), bx, by - 12);
-  g.textAlign = "right"; g.fillText(fmtTime(player.duration), bx + bw, by - 12);
+  const bw = W - 110, bx = 55, by = H - 52;
+  g.fillStyle = "#ffffff3d"; g.fillRect(bx, by, bw, 6);
+  g.fillStyle = "#fff"; g.fillRect(bx, by, Math.max(6, bw * pct), 6);
+  g.font = "500 22px 'Segoe UI', system-ui, sans-serif"; g.fillStyle = "#b8b8b8";
+  g.textAlign = "left"; g.fillText(fmtTime(player.position), bx, by - 14);
+  g.textAlign = "right"; g.fillText(fmtTime(player.duration), bx + bw, by - 14);
 }
 
 async function popoutPip() {
@@ -652,7 +671,7 @@ async function popoutPip() {
   try {
     if (!pipCanvas) {
       pipCanvas = document.createElement("canvas");
-      pipCanvas.width = 640; pipCanvas.height = 480;
+      pipCanvas.width = 640; pipCanvas.height = 760;
       pipCtx = pipCanvas.getContext("2d");
       pipVideo.srcObject = pipCanvas.captureStream(24);
     }
@@ -662,6 +681,7 @@ async function popoutPip() {
     await pipVideo.play().catch(() => {});
     await pipVideo.requestPictureInPicture();
     togglePip(false); // la carte dans la page se range : la fenêtre système prend le relais
+    for (const d of [80, 250, 600, 1200]) setTimeout(pipDraw, d); // premières images du flux
   } catch (err) {
     pipActive = false;
     // repli : Document PiP (Chrome/Edge récents) si la vidéo PiP est refusée

@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.10": [
+    ["expand", "PiP redessiné : grand et propre", "Fenêtre PiP en format portrait comme Spotify : grande pochette nette aux coins arrondis sur fond flouté, gros titre, progression en bas. Et le bouton mini-lecteur ouvre directement la fenêtre (plus qu'un clic)."],
+  ],
   "1.4.9": [
     ["expand", "PiP : la fenêtre qui reste", "Le mini-lecteur sorti utilise maintenant la fenêtre PiP vidéo du navigateur (comme YouTube) : toujours au-dessus, même Loom réduit — pochette, titre, progression et boutons du système."],
   ],
