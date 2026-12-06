@@ -620,49 +620,64 @@ function pipDraw() {
   if (!pipActive || !pipCtx) return;
   const t = player.current;
   const g = pipCtx, W = pipCanvas.width, H = pipCanvas.height;
-  g.fillStyle = "#0d0d10"; g.fillRect(0, 0, W, H);
-  let coverBox = null;
+  const rr = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) { g.roundRect(x, y, w, h, r); return; } g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  // fond sombre + léger halo coloré de la pochette en bas (façon PiP Spotify)
+  g.fillStyle = "#17171a"; g.fillRect(0, 0, W, H);
   if (pipImg && pipImg.complete && pipImg.naturalWidth) {
-    // flou « maison » : pochette réduite à 32 px puis étirée — rendu doux garanti partout
     if (!pipTmp) { pipTmp = document.createElement("canvas"); pipTmp.width = 32; pipTmp.height = 32; }
     pipTmp.getContext("2d").drawImage(pipImg, 0, 0, 32, 32);
-    g.imageSmoothingEnabled = true;
-    g.drawImage(pipTmp, -40, -40, W + 80, H + 80);
-    // voile dégradé : plus sombre en bas (lisibilité des textes)
-    const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "#00000066"); grad.addColorStop(.55, "#00000099"); grad.addColorStop(1, "#000000e0");
-    g.fillStyle = grad; g.fillRect(0, 0, W, H);
-    // grande pochette nette, coins arrondis, ombre portée
-    const S = Math.round(W * .74), x = Math.round((W - S) / 2), y = Math.round(H * .115), r = 28;
-    coverBox = { x, y, S };
-    g.save();
-    g.shadowColor = "#000000d0"; g.shadowBlur = 46; g.shadowOffsetY = 20;
-    g.beginPath();
-    if (g.roundRect) g.roundRect(x, y, S, S, r); else g.rect(x, y, S, S);
-    g.fillStyle = "#151518"; g.fill();
-    g.restore();
-    g.save();
-    g.beginPath();
-    if (g.roundRect) g.roundRect(x, y, S, S, r); else g.rect(x, y, S, S);
-    g.clip();
-    g.drawImage(pipImg, x, y, S, S);
+    g.save(); g.globalAlpha = .3;
+    g.drawImage(pipTmp, 0, H * .55, W, H * .45);
     g.restore();
   }
+  // grande pochette nette arrondie, ombre portée
+  const S = Math.round(W * .70), x = Math.round((W - S) / 2), y = Math.round(H * .075), r = 22;
+  if (pipImg && pipImg.complete && pipImg.naturalWidth) {
+    g.save();
+    g.shadowColor = "#000000cc"; g.shadowBlur = 44; g.shadowOffsetY = 18;
+    rr(x, y, S, S, r); g.fillStyle = "#151518"; g.fill();
+    g.restore();
+    g.save(); rr(x, y, S, S, r); g.clip(); g.drawImage(pipImg, x, y, S, S); g.restore();
+  } else {
+    rr(x, y, S, S, r); g.fillStyle = "#232327"; g.fill();
+  }
   // titre + artiste sous la pochette
-  const baseY = coverBox ? coverBox.y + coverBox.S : H * .55;
+  const ty = y + S + 82;
   g.textAlign = "center";
-  g.fillStyle = "#fff"; g.font = "700 42px 'Segoe UI', system-ui, sans-serif";
-  pipText(g, t?.title || "", W / 2, Math.min(baseY + 74, H - 150), W - 80);
-  g.fillStyle = "#b8b8b8"; g.font = "500 27px 'Segoe UI', system-ui, sans-serif";
-  pipText(g, t?.artist || "", W / 2, Math.min(baseY + 120, H - 104), W - 80);
-  // progression + temps
+  g.fillStyle = "#fff"; g.font = "700 40px 'Segoe UI', system-ui, sans-serif";
+  pipText(g, t?.title || "", W / 2, ty, W - 90);
+  g.fillStyle = "#a7a7a7"; g.font = "500 26px 'Segoe UI', system-ui, sans-serif";
+  pipText(g, t?.artist || "", W / 2, ty + 46, W - 90);
+  // rangée du bas : ⏮ ▶ ⏭ + progression + cœur vert + file (calquée sur la référence)
+  const cy = H - 56, ic = "#c9c9c9";
+  const tri = (cx, dir) => { g.beginPath(); g.moveTo(cx + 9 * dir, cy - 12); g.lineTo(cx - 9 * dir, cy); g.lineTo(cx + 9 * dir, cy + 12); g.closePath(); g.fill(); };
+  // précédent : ◄ + barre
+  g.fillStyle = ic;
+  tri(W * .155, -1); g.fillRect(W * .155 + 10, cy - 12, 4, 24);
+  // play : cercle blanc + triangle noir
+  g.beginPath(); g.arc(W * .26, cy, 30, 0, 7); g.fillStyle = "#fff"; g.fill();
+  g.fillStyle = "#111"; tri(W * .26 + 4, 1);
+  // suivant : barre + ►
+  g.fillStyle = ic; g.fillRect(W * .375 - 14, cy - 12, 4, 24); tri(W * .375 - 2, 1);
+  // progression
   const pct = player.duration ? Math.min(1, player.position / player.duration) : 0;
-  const bw = W - 110, bx = 55, by = H - 52;
-  g.fillStyle = "#ffffff3d"; g.fillRect(bx, by, bw, 6);
-  g.fillStyle = "#fff"; g.fillRect(bx, by, Math.max(6, bw * pct), 6);
-  g.font = "500 22px 'Segoe UI', system-ui, sans-serif"; g.fillStyle = "#b8b8b8";
-  g.textAlign = "left"; g.fillText(fmtTime(player.position), bx, by - 14);
-  g.textAlign = "right"; g.fillText(fmtTime(player.duration), bx + bw, by - 14);
+  const bx = W * .44, bw = W * .34;
+  g.fillStyle = "#ffffff42"; g.fillRect(bx, cy - 3, bw, 6);
+  g.fillStyle = "#fff"; g.fillRect(bx, cy - 3, Math.max(6, bw * pct), 6);
+  // cœur vert (like) + file d'attente
+  const hx = W * .845, hy = cy;
+  g.fillStyle = "#1db954";
+  g.beginPath();
+  g.moveTo(hx, hy + 14);
+  g.bezierCurveTo(hx + 20, hy - 4, hx + 13, hy - 20, hx, hy - 8);
+  g.bezierCurveTo(hx - 13, hy - 20, hx - 20, hy - 4, hx, hy + 14);
+  g.fill();
+  g.strokeStyle = ic; g.lineWidth = 2.6; g.lineCap = "round";
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(W * .90, cy - 9 + i * 9); g.lineTo(W * .90 + 22, cy - 9 + i * 9); g.stroke(); }
+  // temps sous la barre
+  g.font = "500 21px 'Segoe UI', system-ui, sans-serif"; g.fillStyle = "#a7a7a7";
+  g.textAlign = "left"; g.fillText(fmtTime(player.position), bx, cy + 30);
+  g.textAlign = "right"; g.fillText(fmtTime(player.duration), bx + bw, cy + 30);
 }
 
 async function popoutPip() {

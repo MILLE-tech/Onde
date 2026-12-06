@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.11": [
+    ["expand", "PiP : rendu calqué sur Spotify", "Fenêtre PiP sur fond sombre uni, pochette carrée centrée en haut, titre et artiste dessous, et en bas la rangée ⏮ ▶ ⏭ avec la barre de progression et le cœur vert — exactement comme la fenêtre Spotify."],
+  ],
   "1.4.10": [
     ["expand", "PiP redessiné : grand et propre", "Fenêtre PiP en format portrait comme Spotify : grande pochette nette aux coins arrondis sur fond flouté, gros titre, progression en bas. Et le bouton mini-lecteur ouvre directement la fenêtre (plus qu'un clic)."],
   ],
