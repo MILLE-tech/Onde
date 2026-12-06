@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.12": [
+    ["queue", "PiP : la fenêtre mini-lecteur de Spotify", "Le mini-lecteur flottant adopte le format de la fenêtre Spotify : pochette en haut à gauche, titre et artiste, barre de progression pleine largeur, rangée ⏮ ▶ ⏭ avec cœur vert, et la file d'attente des titres à venir à droite."],
+  ],
   "1.4.11": [
     ["expand", "PiP : rendu calqué sur Spotify", "Fenêtre PiP sur fond sombre uni, pochette carrée centrée en haut, titre et artiste dessous, et en bas la rangée ⏮ ▶ ⏭ avec la barre de progression et le cœur vert — exactement comme la fenêtre Spotify."],
   ],
