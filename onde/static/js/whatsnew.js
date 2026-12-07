@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.18": [
+    ["play", "Mini-lecteur : les icônes reviennent", "Les triangles play/précédent/suivant, le cœur et la croix étaient invisibles dans la fenêtre (un effacement technique) : tout est rétabli et re-testé à toutes les tailles de fenêtre."],
+  ],
   "1.4.17": [
     ["close", "Mini-lecteur : boutons toujours visibles", "Les commandes sont épinglées : quelle que soit la taille ou la forme de la fenêtre (même une bande de 200px), play, précédent, suivant et la barre de temps restent à l'écran. Nouveau bouton ✕ dans la fenêtre, et quand tu fermes, plus rien ne se rouvre tout seul."],
   ],

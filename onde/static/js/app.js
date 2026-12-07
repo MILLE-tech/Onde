@@ -782,8 +782,6 @@ async function popoutDoc() {
     pipWin = w;
     w.document.title = "Loom — mini-lecteur";
     for (const [k, v] of Object.entries(document.documentElement.dataset)) w.document.documentElement.dataset[k] = v;
-    const sym = document.querySelector("body > svg[aria-hidden]");
-    if (sym) w.document.body.append(sym.cloneNode(true));
     const st = w.document.createElement("style");
     st.textContent = `
       body { margin:0; background:#212124; color:#fff; font-family:'Segoe UI',system-ui,sans-serif; overflow:hidden; user-select:none; }
@@ -873,6 +871,13 @@ async function popoutDoc() {
         <div class="mp-q"><div class="mp-qh">File d'attente</div><div class="mp-qs"></div><div class="mp-ql"></div></div>
       </div>
       <button class="mp-x" aria-label="Fermer le mini-lecteur">${icon("close")}</button>`;
+    // les symboles d'icônes APRÈS innerHTML (sinon ils sont effacés) et cachés proprement
+    const sym = document.querySelector("body > svg[aria-hidden]");
+    if (sym) {
+      const clone = sym.cloneNode(true);
+      clone.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+      w.document.body.prepend(clone);
+    }
     bindControls(w.document);
     w.document.querySelectorAll(".p-seek").forEach(bindSeek);
     w.document.querySelector(".mp-ql")?.addEventListener("click", (e) => {
