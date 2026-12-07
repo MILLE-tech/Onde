@@ -13,7 +13,7 @@ export const netSrc = (t) => `/api/net/stream?title=${encodeURIComponent(t.title
 /** Met le titre du net dans le cache (même forme qu'un titre local) et renvoie son id. */
 // --- podcasts (épisodes joués par le lecteur habituel, flux relayé par le serveur) -------------
 export const podId = (ep) => `pod:${ep.id}`;
-export const podSrc = (ep) => `/api/podcasts/episodes/${ep.id}/stream`;
+export const podSrc = (ep) => `/api/podcasts/episodes/${String(ep.id).replace(/^pod:/, "")}/stream`;
 export function cachePodTrack(ep) {
   const id = podId(ep);
   trackCache.set(id, { id, title: ep.title, artist: ep.show || "Podcast", album: ep.show || "",

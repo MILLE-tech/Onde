@@ -162,3 +162,66 @@ def test_video_relay_rejects_foreign_hosts(fresh_db):
     # les sous-domaines googlevideo sont acceptés
     kind, data = videos.relay("https://rr4---sn-a5mlrnek.googlevideo.com/videoplayback/x")
     assert kind == "media" and data.endswith("/videoplayback/x")
+
+
+def test_video_proxy_forwards_range(fresh_db, monkeypatch):
+    """Le Range demandé par le lecteur (hls.js) doit être transmis à Google."""
+    from urllib.parse import quote
+
+    from loom import net
+
+    captured = {}
+
+    class FakeResp:
+        status_code = 206
+        headers = {"Content-Type": "video/mp2t", "Content-Range": "bytes 0-99/1000"}
+
+        def iter_bytes(self, n):
+            yield b"x" * 100
+
+    class FakeCtx:
+        def __enter__(self):
+            return FakeResp()
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_stream(url, *, read_timeout=20.0, headers=None):
+        captured["url"] = url
+        captured["headers"] = headers or {}
+        return FakeCtx()
+
+    monkeypatch.setattr(net, "stream", fake_stream)
+    c = TestClient(main.app)
+    seg = "https://rr4---sn-a5mlrnek.googlevideo.com/videoplayback/id/abc/seg.ts"
+    r = c.get(f"/api/videos/proxy?u={quote(seg, safe='')}", headers={"Range": "bytes=0-99"})
+    assert r.status_code == 206
+    assert captured["headers"].get("Range") == "bytes=0-99"
+    assert r.headers.get("content-range") == "bytes 0-99/1000"
+
+
+def test_video_proxy_without_range_is_200(fresh_db, monkeypatch):
+    """Sans Range demandé : réponse 200 simple, pas de 206 incohérent."""
+    from urllib.parse import quote
+
+    from loom import net
+
+    class FakeResp:
+        status_code = 200
+        headers = {"Content-Type": "video/mp2t"}
+
+        def iter_bytes(self, n):
+            yield b"x"
+
+    class FakeCtx:
+        def __enter__(self):
+            return FakeResp()
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(net, "stream", lambda url, **kw: FakeCtx())
+    c = TestClient(main.app)
+    seg = "https://rr4---sn-a5mlrnek.googlevideo.com/videoplayback/id/abc/seg.ts"
+    r = c.get(f"/api/videos/proxy?u={quote(seg, safe='')}")
+    assert r.status_code == 200

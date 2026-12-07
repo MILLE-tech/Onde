@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.5.3": [
+    ["check", "Podcasts réparés + Vidéos plus bavardes", "Les épisodes de podcasts refusaient de se lancer (une adresse mal formée) : c'est corrigé. Côté vidéos, si un flux ne démarre pas, un message clair s'affiche dans la fenêtre au lieu de rester bloqué, et la lecture se relance toute seule en cas de petit pépin réseau."],
+  ],
   "1.5.2": [
     ["video", "Vidéos réparées + Podcasts en un clic", "YouTube a changé son moteur : les vidéos se lisent maintenant par flux adaptatif (hls.js livré avec l'appli), avec la barre de progression qui marche. Côté podcasts, plus besoin de lien RSS : tape un nom (ex. \u00ab Transfert \u00bb) et abonne-toi en un clic depuis le catalogue public."],
   ],

@@ -1746,27 +1746,36 @@ def videos_search(q: str = ""):
         raise HTTPException(502, f"Recherche vidéo impossible : {exc}")
 
 
-def _video_m3u8(u: str):
+def _video_m3u8(u: str, request: Request | None = None):
     """Une playlist HLS YouTube, réécrite pour que chaque morceau passe par le serveur."""
     kind, data = videos.relay(u)
     if kind == "m3u8":
         return Response(data, media_type="application/vnd.apple.mpegurl",
                         headers={"Cache-Control": "no-store"})
-    return _video_media(u)
+    return _video_media(u, request)
 
 
-def _video_media(u: str):
-    """Un morceau vidéo Google : relayé (l'adresse est liée à l'IP du serveur)."""
-    rng = None
+def _video_media(u: str, request: Request | None = None):
+    """Un morceau vidéo Google : relayé (l'adresse est liée à l'IP du serveur).
+
+    Le Range demandé par le lecteur (hls.js ou <video>) est transmis à Google : ça évite
+    les 206/200 incohérents qui peuvent bloquer la lecture à 0:00."""
     headers = {"User-Agent": "Mozilla/5.0"}
+    rng = (request.headers.get("range") if request is not None else None)
+    if rng:
+        headers["Range"] = rng
     upstream = net.stream(u, read_timeout=30.0, headers=headers)
     try:
         resp = upstream.__enter__()
     except net.NetError:
         raise HTTPException(502, "Morceau vidéo injoignable")
     status = resp.status_code
-    passthru = {k: v for k, v in resp.headers.items()
-                if k.lower() in ("content-type", "content-length", "content-range", "accept-ranges")}
+    keep = ("content-type", "content-length", "content-range", "accept-ranges")
+    passthru = {k: v for k, v in resp.headers.items() if k.lower() in keep}
+    # pas de Range transmis mais un 206 en face : on repasse en 200 simple
+    if not rng and status == 206:
+        status = 200
+        passthru.pop("content-range", None)
 
     def relay():
         try:
@@ -1779,9 +1788,9 @@ def _video_media(u: str):
 
 
 @app.get("/api/videos/playlist")
-def videos_playlist_url(u: str = ""):
+def videos_playlist_url(request: Request, u: str = ""):
     try:
-        return _video_m3u8(u)
+        return _video_m3u8(u, request)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:
@@ -1789,9 +1798,9 @@ def videos_playlist_url(u: str = ""):
 
 
 @app.get("/api/videos/proxy")
-def videos_proxy(u: str = ""):
+def videos_proxy(request: Request, u: str = ""):
     try:
-        return _video_m3u8(u)
+        return _video_m3u8(u, request)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:
@@ -1799,7 +1808,7 @@ def videos_proxy(u: str = ""):
 
 
 @app.get("/api/videos/{vid}/stream")
-def videos_stream(vid: str):
+def videos_stream(request: Request, vid: str):
     """La playlist HLS de la vidéo (les morceaux sont relayés par le serveur)."""
     try:
         info = videos.resolve(vid)
@@ -1807,7 +1816,7 @@ def videos_stream(vid: str):
         raise HTTPException(400, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"Flux vidéo indisponible : {exc}")
-    return _video_m3u8(info["url"])
+    return _video_m3u8(info["url"], request)
 
 
 @app.get("/loom.crt", include_in_schema=False)

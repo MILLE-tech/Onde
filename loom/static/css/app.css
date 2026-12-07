@@ -81,7 +81,7 @@ html[data-mode="light"][data-accent="sauge"]   { --ac: 63 138 42;  --ac2: 48 114
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
-  margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font);
+  margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 var(--font);
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
   overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
 }
@@ -1754,6 +1754,8 @@ img.cover-img:not(.ld) { opacity: 0; }
 .vid-t { font-weight: 600; font-size: 13.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vid-c { font-size: 12px; color: var(--muted); }
 .vid-player video { width: 100%; max-height: 62vh; border-radius: 10px; background: #000; display: block; }
+.vid-err { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255,80,80,.12); border: 1px solid rgba(255,80,80,.35); color: #ffb4b4; font-size: 13px; font-weight: 600; }
+html[data-mode="light"] .vid-err { background: #fdeaea; border-color: #e5b4b4; color: #8c2b2b; }
 .vid-meta { display: flex; flex-direction: column; gap: 2px; padding: 10px 2px 0; font-size: 13px; }
 .vid-meta .muted { color: var(--muted); }
 .vid-actions { display: flex; gap: 10px; padding: 12px 2px 2px; }

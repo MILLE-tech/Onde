@@ -33,8 +33,10 @@ export async function videosView(el) {
 
   const results = $("#vids-results", el);
   const openVideo = (v) => {
-    const modal = openModal({ title: v.title, wide: true, body: `<div class="vid-player">
+    let hls = null;
+    const modal = openModal({ title: v.title, wide: true, onClose: () => { try { hls?.destroy(); } catch {} }, body: `<div class="vid-player">
       <video controls autoplay playsinline preload="metadata"></video>
+      <div class="vid-err" hidden></div>
       <div class="vid-meta"><b>${esc(v.title)}</b><span class="muted">${esc(v.channel || "")}${v.dur ? ` · ${durTxt(v.dur)}` : ""}</span></div>
       <div class="vid-actions">
         <button class="btn" data-vid-dl>${icon("download")} Télécharger l'audio</button>
@@ -43,20 +45,41 @@ export async function videosView(el) {
     // le flux est du HLS : Safari le lit tout seul, Chrome a besoin de hls.js (livré avec l'appli)
     const video = modal.el.querySelector("video");
     const hlsSrc = `/api/videos/${encodeURIComponent(v.id)}/stream`;
+    const errBox = modal.el.querySelector(".vid-err");
+    let recovered = false;
+    const vidFail = (msg) => {
+      if (errBox) { errBox.hidden = false; errBox.textContent = "⚠️ " + msg; }
+      toastError("Vidéo : " + msg);
+    };
+    video.addEventListener("error", () => {
+      const c = video.error?.code;
+      vidFail(c === 4
+        ? "le navigateur n'arrive pas à lire ce flux — recharge la page (Ctrl+Shift+R) puis réessaie"
+        : "lecture interrompue (erreur " + (c || "?") + ")");
+    });
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = hlsSrc;
     } else if (window.Hls && window.Hls.isSupported()) {
-      const hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 60 });
+      hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 60, manifestLoadMaxRetry: 2, fragLoadMaxRetry: 4 });
       hls.loadSource(hlsSrc);
       hls.attachMedia(video);
       hls.on(window.Hls.Events.ERROR, (_e, data) => {
-        if (data.fatal) {
-          toastError("Lecture vidéo impossible : " + (data.details || "flux indisponible"));
-          hls.destroy();
+        if (!data.fatal) return;
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !recovered) {
+          recovered = true;
+          hls.startLoad(); // relance une fois : souvent un segment qui a timeouté
+          return;
         }
+        if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
+          recovered = true;
+          hls.recoverMediaError();
+          return;
+        }
+        vidFail("lecture impossible : " + (data.details || "flux indisponible"));
+        hls.destroy(); hls = null;
       });
     } else {
-      video.src = hlsSrc; // dernier recours (peut ne pas marcher sur ce navigateur)
+      vidFail("le lecteur n'est pas chargé — fais Ctrl+Shift+R puis rouvre la vidéo");
     }
     modal.el.querySelector("[data-vid-dl]")?.addEventListener("click", async (e) => {
       const b = e.currentTarget;
