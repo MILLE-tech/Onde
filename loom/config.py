@@ -130,6 +130,10 @@ if not DB_PATH.exists() and (DATA_DIR / "onde.db").exists():
     # migration : l'ancienne base onde.db devient loom.db (aucune donnée perdue)
     try:
         (DATA_DIR / "onde.db").rename(DB_PATH)
+        for ext in ("-wal", "-shm"):  # fichiers annexes SQLite éventuels
+            old_side = DATA_DIR / f"onde.db{ext}"
+            if old_side.is_file():
+                old_side.rename(DATA_DIR / f"loom.db{ext}")
     except OSError:
         DB_PATH = DATA_DIR / "onde.db"
 COVERS_DIR = DATA_DIR / "covers"
