@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.19": [
+    ["check", "Préparation au grand renommage", "Étape technique invisible : l'installateur intégré sait désormais reconnaître la prochaine génération de l'appli (LOOM). Mets à jour vers 1.5.0 juste après."],
+  ],
   "1.4.18": [
     ["play", "Mini-lecteur : les icônes reviennent", "Les triangles play/précédent/suivant, le cœur et la croix étaient invisibles dans la fenêtre (un effacement technique) : tout est rétabli et re-testé à toutes les tailles de fenêtre."],
   ],

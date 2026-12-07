@@ -27,7 +27,8 @@ _SKIP = re.compile(r"(^|/)(__pycache__|\.pytest_cache|\.git)(/|$)|\.pyc$")
 def available() -> tuple[bool, str]:
     if config.FROZEN:
         return False, "Onde.exe : pour mettre à jour, remplace simplement Onde.exe par le nouveau."
-    if not (config.ROOT / "onde" / "main.py").is_file():
+    # le paquet s'appelle « onde » aujourd'hui, « loom » après le grand renommage : les deux vont
+    if not (config.ROOT / "onde" / "main.py").is_file() and not (config.ROOT / "loom" / "main.py").is_file():
         return False, "Dossier d'Onde introuvable."
     if not os.access(config.ROOT, os.W_OK):
         return False, f"Pas le droit d'écrire dans {config.ROOT}."
@@ -40,10 +41,10 @@ def _members(z: zipfile.ZipFile) -> tuple[str, list[zipfile.ZipInfo]]:
     roots = {n.filename.split("/", 1)[0] for n in names if "/" in n.filename}
     prefix = ""
     for r in roots:
-        if any(n.filename == f"{r}/onde/main.py" for n in names):
+        if any(n.filename in (f"{r}/onde/main.py", f"{r}/loom/main.py") for n in names):
             prefix = r + "/"
             break
-    if not prefix and not any(n.filename == "onde/main.py" for n in names):
+    if not prefix and not any(n.filename in ("onde/main.py", "loom/main.py") for n in names):
         raise ValueError("Ce zip n'est pas une version d'Onde (onde/main.py introuvable).")
     out = []
     for i in names:
@@ -61,7 +62,10 @@ def _members(z: zipfile.ZipFile) -> tuple[str, list[zipfile.ZipInfo]]:
 
 def version_of(z: zipfile.ZipFile, prefix: str) -> str:
     try:
-        text = z.read(prefix + "onde/config.py").decode("utf-8", "replace")
+        try:
+            text = z.read(prefix + "onde/config.py").decode("utf-8", "replace")
+        except KeyError:
+            text = z.read(prefix + "loom/config.py").decode("utf-8", "replace")
         m = re.search(r'^VERSION\s*=\s*"([^"]+)"', text, re.M)
         return m.group(1) if m else "?"
     except KeyError:

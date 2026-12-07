@@ -60,7 +60,7 @@ def _flag(name: str, default: bool) -> bool:
 
 
 APP_NAME = "Onde"
-VERSION = "1.4.18"
+VERSION = "1.4.19"
 
 MUSIC_DIR = _path("ONDE_MUSIC_DIR", _default_music_dir())
 EXTRA_DIRS = [
