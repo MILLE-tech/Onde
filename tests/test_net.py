@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from onde import config, covers, db, main, net_stream, net_wants
+from loom import config, covers, db, main, net_stream, net_wants
 
 
 @pytest.fixture
@@ -150,7 +150,7 @@ def test_net_radio_falls_back_to_track_search(http):
 
 
 def test_net_lyrics_from_lrclib(http, monkeypatch):
-    from onde import lyrics
+    from loom import lyrics
     monkeypatch.setattr(lyrics, "from_lrclib",
                         lambda title, artist, album, duration: {"synced": "[00:01.00] Coucou", "plain": None, "source": "lrclib"})
     c = TestClient(main.app)
@@ -159,7 +159,7 @@ def test_net_lyrics_from_lrclib(http, monkeypatch):
 
 
 def test_net_lyrics_not_found_and_offline(http, monkeypatch):
-    from onde import lyrics
+    from loom import lyrics
     monkeypatch.setattr(lyrics, "from_lrclib", lambda *a: None)
     c = TestClient(main.app)
     out = c.get("/api/net/lyrics", params={"title": "Introuvable"}).json()

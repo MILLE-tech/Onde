@@ -5,9 +5,9 @@ import contextlib
 
 import pytest
 
-from onde import api_models as M
-from onde import db, discover, library, smart, users
-from onde.pi_player import PiPlayer
+from loom import api_models as M
+from loom import db, discover, library, smart, users
+from loom.pi_player import PiPlayer
 
 
 @contextlib.contextmanager
@@ -123,7 +123,7 @@ def test_pi_counts_for_owner_after_threshold(lib, monkeypatch):
 def test_home_shows_last_played_track_passively(lib, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from onde import main, users
+    from loom import main, users
 
     monkeypatch.setattr(users, "accounts_enabled", lambda: False)
     client = TestClient(main.app)

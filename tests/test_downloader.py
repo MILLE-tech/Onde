@@ -12,7 +12,7 @@ import json
 import httpx
 import pytest
 
-from onde import downloader
+from loom import downloader
 
 PID = "37i9dQZF1DXcBWIGoYBM5M"
 EMBED = f"https://open.spotify.com/embed/playlist/{PID}"
@@ -164,7 +164,7 @@ def test_rate_limited(http):
 
 def test_deezer_playlist_retries_quota(http, monkeypatch):
     """L'API Deezer renvoie son dépassement de quota en HTTP 200 : on patiente puis on réessaie."""
-    from onde import covers
+    from loom import covers
     monkeypatch.setattr(covers, "DEEZER_QUOTA_WAIT", 0.0)
     answers = iter([
         httpx.Response(200, json={"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}),
@@ -301,7 +301,7 @@ def test_download_falls_back_to_ytsearch(monkeypatch, tmp_path):
 def test_search_download_skips_when_same_track_exists(fresh_db, monkeypatch):
     """Re-import d'un morceau déjà présent : l'empreinte audio change avec la source, mais
     artiste + titre non. Loom répond « duplicate » sans rien télécharger."""
-    from onde import db
+    from loom import db
     db.x("INSERT INTO albums(id, key, name, artist) VALUES(1, 'a', 'Cheese', 'Stromae')")
     db.x("INSERT INTO tracks(id, path, title, artist, album_id, search) VALUES(5, '/m/5.mp3', "
          "'Alors on danse (Remastered)', 'Stromae', 1, ?)", db.norm("stromae alors on danse"))
@@ -320,7 +320,7 @@ def test_search_download_skips_when_same_track_exists(fresh_db, monkeypatch):
 
 def test_search_download_still_downloads_new_track(fresh_db, monkeypatch):
     """Titre absent de la bibliothèque : le téléchargement part normalement."""
-    from onde import db
+    from loom import db
     db.x("INSERT INTO albums(id, key, name, artist) VALUES(1, 'a', 'Album', 'JOYCA')")
     db.x("INSERT INTO tracks(id, path, title, artist, album_id, search) VALUES(5, '/m/5.mp3', "
          "'Millionaire', 'JOYCA', 1, ?)", db.norm("joyca millionaire"))

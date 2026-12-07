@@ -11,7 +11,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from onde import config, covers, db, net
+from loom import config, covers, db, net
 
 IMG_URL = "https://img.example.com/cover.jpg"
 
