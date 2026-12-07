@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.16": [
+    ["expand", "Mini-lecteur : s'adapte à toutes les formes", "Redimensionne la fenêtre comme tu veux : pochette, textes et boutons se resserrent automatiquement, et en fenêtre aplatie tout passe en mode compact sur une ligne — les boutons ne sortent plus jamais de l'écran."],
+  ],
   "1.4.15": [
     ["queue", "Mini-lecteur : tout est cliquable", "Le mini-lecteur sorti est maintenant une vraie petite fenêtre de l'appli, sans aucun bouton de Chrome dedans : play/pause, précédent, suivant, cœur (il devient vert), barre de temps déplaçable et file d'attente où tu cliques un titre pour le lancer."],
   ],
