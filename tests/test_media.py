@@ -107,3 +107,58 @@ def test_videos_bad_id_is_rejected(fresh_db):
     assert r.status_code in (400, 404)
     r = c.get("/api/videos/search")  # recherche vide
     assert r.status_code == 400
+
+
+# ----------------------------------------------------------------- podcasts : recherche
+def test_podcasts_search_route(fresh_db, monkeypatch):
+    from loom import net
+    monkeypatch.setattr(net, "get_json", lambda url, **kw: {"results": [
+        {"trackName": "Transfert", "artistName": "Slate.fr", "feedUrl": "https://feeds.example/transfert.xml",
+         "artworkUrl600": "https://img.example/t.jpg", "trackCount": 740},
+        {"trackName": "Sans flux", "artistName": "X"},  # pas de feedUrl : ignoré
+    ]})
+    c = TestClient(main.app)
+    r = c.get("/api/podcasts/search")
+    assert r.status_code == 400  # recherche vide
+    r = c.get("/api/podcasts/search", params={"q": "transfert"})
+    assert r.status_code == 200, r.text
+    out = r.json()["podcasts"]
+    assert len(out) == 1 and out[0]["title"] == "Transfert"
+    assert out[0]["url"] == "https://feeds.example/transfert.xml" and out[0]["count"] == 740
+
+
+# ----------------------------------------------------------------- vidéos : playlist HLS
+def test_video_playlist_is_rewritten(fresh_db, monkeypatch):
+    from loom import net, videos
+    monkeypatch.setattr(videos, "resolve", lambda vid: {"url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/ei/x/itag/232", "title": "T", "dur": 10})
+    m3u8 = "\n".join([
+        "#EXTM3U", "#EXT-X-VERSION:3", "#EXTINF:4.0,",
+        "https://rr4---sn-a5mlrnek.googlevideo.com/videoplayback/id/abc/itag/232/seg.ts",
+        "#EXTINF:4.0,",
+        "/relative/seg2.ts",
+    ]) + "\n"
+    monkeypatch.setattr(net, "get_text", lambda url, **kw: m3u8)
+    c = TestClient(main.app)
+    r = c.get("/api/videos/8nW4jypamrA/stream")
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("application/vnd.apple.mpegurl")
+    lines = r.text.splitlines()
+    assert lines[3].startswith("/api/videos/proxy?u=")  # segment absolu → relais
+    assert "videoplayback" in lines[3]
+    from urllib.parse import parse_qs, urlsplit, unquote
+    u = parse_qs(urlsplit(lines[3]).query)["u"][0]
+    assert u == "https://rr4---sn-a5mlrnek.googlevideo.com/videoplayback/id/abc/itag/232/seg.ts"
+    assert lines[5].startswith("/api/videos/proxy?u=")  # segment relatif → absolu puis relais
+    u2 = parse_qs(urlsplit(lines[5]).query)["u"][0]
+    assert u2.startswith("https://manifest.googlevideo.com/relative/seg2.ts")
+
+
+def test_video_relay_rejects_foreign_hosts(fresh_db):
+    from loom import videos
+    with pytest.raises(ValueError):
+        videos.relay("https://evil.example.com/seg.ts")
+    with pytest.raises(ValueError):
+        videos._proxy_url("https://evil.example.com/seg.ts")
+    # les sous-domaines googlevideo sont acceptés
+    kind, data = videos.relay("https://rr4---sn-a5mlrnek.googlevideo.com/videoplayback/x")
+    assert kind == "media" and data.endswith("/videoplayback/x")

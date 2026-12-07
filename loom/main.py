@@ -1629,6 +1629,32 @@ def podcasts_subscribe(body: dict = Body(...)):
         raise HTTPException(400, str(exc))
 
 
+@app.get("/api/podcasts/search")
+def podcasts_search(q: str = ""):
+    """Cherche un podcast par son nom (catalogue public d'Apple, sans compte ni clé)."""
+    q = q.strip()
+    if not q:
+        raise HTTPException(400, "Tape un nom de podcast")
+    import urllib.parse
+    url = "https://itunes.apple.com/search?" + urllib.parse.urlencode(
+        {"media": "podcast", "term": q, "limit": 24})
+    try:
+        data = net.get_json(url, deadline=15.0)
+    except Exception as exc:
+        raise HTTPException(502, f"Recherche de podcast impossible : {exc}")
+    out = []
+    for r in (data or {}).get("results") or []:
+        feed = (r.get("feedUrl") or "").strip()
+        if not feed:
+            continue
+        out.append({"title": (r.get("trackName") or "Podcast")[:160],
+                    "author": (r.get("artistName") or "")[:120],
+                    "cover": r.get("artworkUrl600") or r.get("artworkUrl100") or "",
+                    "url": feed, "count": int(r.get("trackCount") or 0),
+                    "genre": (r.get("primaryGenreName") or "")[:60]})
+    return J({"podcasts": out})
+
+
 @app.delete("/api/podcasts/{pid}")
 def podcasts_unsubscribe(pid: int):
     podcasts.delete(pid)
@@ -1720,16 +1746,68 @@ def videos_search(q: str = ""):
         raise HTTPException(502, f"Recherche vidéo impossible : {exc}")
 
 
+def _video_m3u8(u: str):
+    """Une playlist HLS YouTube, réécrite pour que chaque morceau passe par le serveur."""
+    kind, data = videos.relay(u)
+    if kind == "m3u8":
+        return Response(data, media_type="application/vnd.apple.mpegurl",
+                        headers={"Cache-Control": "no-store"})
+    return _video_media(u)
+
+
+def _video_media(u: str):
+    """Un morceau vidéo Google : relayé (l'adresse est liée à l'IP du serveur)."""
+    rng = None
+    headers = {"User-Agent": "Mozilla/5.0"}
+    upstream = net.stream(u, read_timeout=30.0, headers=headers)
+    try:
+        resp = upstream.__enter__()
+    except net.NetError:
+        raise HTTPException(502, "Morceau vidéo injoignable")
+    status = resp.status_code
+    passthru = {k: v for k, v in resp.headers.items()
+                if k.lower() in ("content-type", "content-length", "content-range", "accept-ranges")}
+
+    def relay():
+        try:
+            yield from resp.iter_bytes(1 << 16)
+        finally:
+            upstream.__exit__(None, None, None)
+
+    return StreamingResponse(relay(), status_code=status, headers=passthru,
+                             media_type=passthru.get("content-type", "video/mp4"))
+
+
+@app.get("/api/videos/playlist")
+def videos_playlist_url(u: str = ""):
+    try:
+        return _video_m3u8(u)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Flux vidéo indisponible : {exc}")
+
+
+@app.get("/api/videos/proxy")
+def videos_proxy(u: str = ""):
+    try:
+        return _video_m3u8(u)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Flux vidéo indisponible : {exc}")
+
+
 @app.get("/api/videos/{vid}/stream")
 def videos_stream(vid: str):
-    """Redirige vers un flux MP4 progressif (lu nativement par <video>)."""
+    """La playlist HLS de la vidéo (les morceaux sont relayés par le serveur)."""
     try:
         info = videos.resolve(vid)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"Flux vidéo indisponible : {exc}")
-    return RedirectResponse(info["url"], status_code=302)
+    return _video_m3u8(info["url"])
 
 
 @app.get("/loom.crt", include_in_schema=False)

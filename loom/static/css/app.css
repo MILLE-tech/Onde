@@ -1782,3 +1782,12 @@ img.cover-img:not(.ld) { opacity: 0; }
   .pod-hero { flex-direction: column; align-items: center; text-align: center; }
   .pod-hero-a { justify-content: center; flex-wrap: wrap; }
 }
+
+.pods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pod-find { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.03); }
+.pod-find:hover { background: rgba(255,255,255,.06); }
+.pod-find .pod-cv { width: 56px; height: 56px; }
+.pod-find .btn { flex: none; }
+.pods-rss { margin: 4px 0 16px; }
+.pods-rss summary { cursor: pointer; font-size: 13px; padding: 6px 0; }
+.pods-rss[open] summary { margin-bottom: 10px; }

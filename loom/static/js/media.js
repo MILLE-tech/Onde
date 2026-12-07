@@ -34,12 +34,30 @@ export async function videosView(el) {
   const results = $("#vids-results", el);
   const openVideo = (v) => {
     const modal = openModal({ title: v.title, wide: true, body: `<div class="vid-player">
-      <video controls autoplay playsinline preload="metadata" src="/api/videos/${encodeURIComponent(v.id)}/stream"></video>
+      <video controls autoplay playsinline preload="metadata"></video>
       <div class="vid-meta"><b>${esc(v.title)}</b><span class="muted">${esc(v.channel || "")}${v.dur ? ` · ${durTxt(v.dur)}` : ""}</span></div>
       <div class="vid-actions">
         <button class="btn" data-vid-dl>${icon("download")} Télécharger l'audio</button>
       </div>
     </div>` });
+    // le flux est du HLS : Safari le lit tout seul, Chrome a besoin de hls.js (livré avec l'appli)
+    const video = modal.el.querySelector("video");
+    const hlsSrc = `/api/videos/${encodeURIComponent(v.id)}/stream`;
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = hlsSrc;
+    } else if (window.Hls && window.Hls.isSupported()) {
+      const hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 60 });
+      hls.loadSource(hlsSrc);
+      hls.attachMedia(video);
+      hls.on(window.Hls.Events.ERROR, (_e, data) => {
+        if (data.fatal) {
+          toastError("Lecture vidéo impossible : " + (data.details || "flux indisponible"));
+          hls.destroy();
+        }
+      });
+    } else {
+      video.src = hlsSrc; // dernier recours (peut ne pas marcher sur ce navigateur)
+    }
     modal.el.querySelector("[data-vid-dl]")?.addEventListener("click", async (e) => {
       const b = e.currentTarget;
       b.disabled = true; b.textContent = "Téléchargement en cours…";
@@ -85,10 +103,18 @@ export async function podcastsView(el) {
   document.title = "Podcasts · LOOM";
   el.innerHTML = `<div class="page pods-page">
     <div class="page-head"><h1 class="page-title">${icon("mic")} Podcasts</h1></div>
-    <form class="pods-form" id="pods-form">
-      <input class="field" id="pods-url" placeholder="Colle l'adresse du flux RSS du podcast" autocomplete="off" maxlength="500">
-      <button class="btn white" type="submit">${icon("plus")} S'abonner</button>
+    <form class="pods-form" id="pods-find-form">
+      <input class="field" id="pods-q" placeholder="Chercher un podcast par son nom…" autocomplete="off" maxlength="120">
+      <button class="btn white" type="submit">${icon("search")} Chercher</button>
     </form>
+    <div id="pods-results" class="pods-grid"><div class="muted">Cherche un podcast ci-dessus, abonne-toi en un clic ✨</div></div>
+    <details class="pods-rss">
+      <summary class="muted">Tu as déjà l'adresse RSS du flux ? Coller un lien à la main</summary>
+      <form class="pods-form" id="pods-form">
+        <input class="field" id="pods-url" placeholder="https://…/feed.xml (flux RSS du podcast)" autocomplete="off" maxlength="500">
+        <button class="btn white" type="submit">${icon("plus")} S'abonner</button>
+      </form>
+    </details>
     <div id="pods-list" class="pods-list"><div class="muted">Chargement…</div></div>
   </div>`;
 
@@ -96,8 +122,7 @@ export async function podcastsView(el) {
   const render = async () => {
     const r = await api.get("/api/podcasts");
     if (!r.podcasts.length) {
-      list.innerHTML = `<div class="muted">Aucun abonnement pour l'instant. Colle l'adresse RSS d'un podcast au-dessus 💡<br>
-        <small class="dim">Astuce : sur le site d'un podcast, le lien « RSS » mène au flux à copier ici.</small></div>`;
+      list.innerHTML = `<div class="muted">Aucun abonnement pour l'instant. Cherche un podcast ci-dessus 💡</div>`;
       return;
     }
     list.innerHTML = r.podcasts.map((p) => `
@@ -123,6 +148,37 @@ export async function podcastsView(el) {
       toast(`Abonné à « ${r.title} » (${r.added} épisode${r.added > 1 ? "s" : ""} ajouté${r.added > 1 ? "s" : ""})`);
       location.hash = `#/podcast/${r.id}`;
     } catch (err) { toastError(err?.message || "Impossible de s'abonner"); }
+  });
+  // --- recherche dans le catalogue public (Apple Podcasts) : abonnement en un clic
+  const findForm = $("#pods-find-form", el);
+  const found = $("#pods-results", el);
+  const subscribeTo = async (feed, title) => {
+    toast(`Abonnement \u00e0 \u00ab ${title} \u00bb\u2026`);
+    try {
+      const r = await api.post("/api/podcasts", { url: feed });
+      toast(`Abonn\u00e9 \u2728 (${r.added} \u00e9pisode${r.added > 1 ? "s" : ""})`);
+      location.hash = `#/podcast/${r.id}`;
+    } catch (err) { toastError(err?.message || "Impossible de s'abonner"); }
+  };
+  findForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = $("#pods-q", el).value.trim();
+    if (!q) return;
+    found.innerHTML = `<div class="muted">Recherche en cours\u2026</div>`;
+    try {
+      const r = await api.get(`/api/podcasts/search?q=${encodeURIComponent(q)}`);
+      if (!r.podcasts.length) { found.innerHTML = `<div class="muted">Aucun podcast trouv\u00e9 pour \u00ab ${esc(q)} \u00bb</div>`; return; }
+      found.innerHTML = r.podcasts.map((p) => `
+        <div class="pod-find">
+          <img class="pod-cv" src="${esc(p.cover)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+          <span class="pod-body"><b>${esc(p.title)}</b><small class="dim">${esc(p.author || "")}${p.count ? ` \u00b7 ${p.count} \u00e9pisodes` : ""}</small></span>
+          <button class="btn pod-sub" data-feed="${esc(p.url)}" data-title="${esc(p.title)}">${icon("plus")} S'abonner</button>
+        </div>`).join("");
+      found.querySelectorAll("[data-feed]").forEach((b) =>
+        b.addEventListener("click", () => subscribeTo(b.dataset.feed, b.dataset.title)));
+    } catch (err) {
+      found.innerHTML = `<div class="muted">${esc(err?.message || "Recherche impossible")}</div>`;
+    }
   });
   try { await render(); } catch (err) { list.innerHTML = `<div class="muted">${esc(err?.message || "Erreur")}</div>`; }
 }

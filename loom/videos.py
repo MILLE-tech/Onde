@@ -13,13 +13,29 @@ import re
 import threading
 import time
 
+from . import net
+
 log = logging.getLogger("loom.videos")
 
 _TTL = 900.0
 _cache: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
 
-_FMT = "best[ext=mp4][acodec!=none][vcodec!=none][height<=720]/best[ext=mp4][acodec!=none][vcodec!=none]/best[ext=mp4]/best"
+# YouTube ne fournit plus de MP4 progressif : on passe par le flux HLS (morceaux audio+vidéo
+# muxés), lu par hls.js dans le navigateur (Chrome) ou nativement (Safari). On choisit la
+# variante la plus haute <= 720p et on relaie les morceaux par le serveur.
+_PROXY_HOSTS = ("googlevideo.com", "youtube.com", "ytimg.com")
+
+
+def _pick_hls(formats: list[dict]) -> str | None:
+    """L'URL de la playlist HLS la plus haute en qualité <= 720p (ou la meilleure dispo)."""
+    cands = [f for f in formats if f.get("protocol") == "m3u8_native" and f.get("url")]
+    if not cands:
+        return None
+    low = [f for f in cands if (f.get("height") or 0) and f["height"] <= 720]
+    pool = low or cands
+    pool.sort(key=lambda f: (f.get("height") or 0, f.get("tbr") or 0))
+    return pool[-1]["url"]
 
 
 def _clean_video_id(vid: str) -> str:
@@ -58,7 +74,7 @@ def search(query: str, n: int = 16) -> list[dict]:
 
 
 def resolve(vid: str) -> dict:
-    """Flux vidéo progressif lisible par <video> : {url, title, dur}. RuntimeError si introuvable."""
+    """Flux HLS de la vidéo (<= 720p) : {url, title, dur}. RuntimeError si introuvable."""
     vid = _clean_video_id(vid)
     now = time.monotonic()
     with _lock:
@@ -69,19 +85,72 @@ def resolve(vid: str) -> dict:
 
     opts = {
         "quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
-        "format": _FMT, "socket_timeout": 15,
+        "socket_timeout": 15,
     }
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
-    if not info or not info.get("url"):
-        raise RuntimeError("Flux vidéo introuvable pour cette vidéo")
-    data = {"url": info["url"], "title": (info.get("title") or vid)[:200],
+    url = _pick_hls(info.get("formats") or [])
+    if not url:
+        raise RuntimeError("Flux HLS indisponible pour cette vidéo")
+    data = {"url": url, "title": (info.get("title") or vid)[:200],
             "dur": int(info.get("duration") or 0), "channel": (info.get("channel") or "")[:120]}
     with _lock:
         if len(_cache) > 64:
             _cache.clear()
         _cache[vid] = (now, data)
     return data
+
+
+def _proxy_url(url: str) -> str:
+    """Les morceaux video passent par le serveur (les adresses googlevideo sont liées à l'IP
+    qui les a demandées : derrière une redirection ou un tunnel, le navigateur seul ne peut pas)."""
+    from urllib.parse import quote, urlsplit
+    host = (urlsplit(url).hostname or "").lower()
+    if not any(host == h or host.endswith("." + h) for h in _PROXY_HOSTS):
+        raise ValueError("Hôte de flux vidéo inattendu")
+    return f"/api/videos/proxy?u={quote(url, safe='')}"
+
+
+def playlist(vid: str) -> str:
+    """La playlist HLS de la vidéo, réécrite pour que chaque morceau passe par le serveur."""
+    from urllib.parse import urljoin
+    import re as _re
+    info = resolve(vid)
+    text = net.get_text(info["url"], deadline=20.0)
+    base = info["url"]
+    out = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            out.append(line)
+            continue
+        absu = urljoin(base, s)
+        out.append(_proxy_url(absu))
+    return "\n".join(out) + "\n"
+
+
+def relay(u: str, level: int = 0):
+    """Sert une (sous-)playlist réécrite ou un morceau vidéo, hébergé par YouTube."""
+    from urllib.parse import urlsplit
+    host = (urlsplit(u).hostname or "").lower()
+    if not any(host == h or host.endswith("." + h) for h in _PROXY_HOSTS):
+        raise ValueError("Hôte de flux vidéo inattendu")
+    if level < 3 and (u.lower().endswith(".m3u8") or "hls_playlist" in u or "mime=m3u8" in u):
+        text = net.get_text(u, deadline=20.0)
+        from urllib.parse import urljoin, quote
+        lines = []
+        for line in text.splitlines():
+            s = line.strip()
+            if s and not s.startswith("#"):
+                absu = urljoin(u, s)
+                if absu.lower().endswith(".m3u8"):
+                    lines.append(f"/api/videos/playlist?u={quote(absu, safe='')}")
+                else:
+                    lines.append(_proxy_url(absu))
+            else:
+                lines.append(line)
+        return ("m3u8", "\n".join(lines) + "\n")
+    return ("media", u)
 
 
 def watch_url(vid: str) -> str:
