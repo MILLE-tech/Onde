@@ -1,0 +1,109 @@
+"""Vidéos YouTube et Podcasts : lecture des flux RSS, abonnement/dédoublonnage,
+et les nouvelles routes API (validation des entrées, liste des abonnements)."""
+from __future__ import annotations
+
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from loom import main, podcasts
+
+RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel>
+  <title>Le Podcast du Samedi Soir</title>
+  <itunes:author>Studio Test</itunes:author>
+  <itunes:image href="https://cdn.example/cover.jpg"/>
+  <description>Des conversations sans prise de tete.</description>
+  <item>
+    <guid>ep-001</guid>
+    <title>Episode 1 : le debut</title>
+    <pubDate>Mon, 06 Jan 2025 10:00:00 +0100</pubDate>
+    <itunes:duration>1:02:03</itunes:duration>
+    <enclosure url="https://cdn.example/ep1.mp3" length="54000000" type="audio/mpeg"/>
+  </item>
+  <item>
+    <guid>ep-002</guid>
+    <title>Episode 2 : la suite</title>
+    <pubDate>Mon, 13 Jan 2025 10:00:00 CET</pubDate>
+    <itunes:duration>35:12</itunes:duration>
+    <enclosure url="https://cdn.example/ep2.mp3" length="32000000" type="audio/mpeg"/>
+  </item>
+  <item>
+    <title>Sans fichier audio : ignore</title>
+  </item>
+</channel>
+</rss>"""
+
+
+def test_parse_feed():
+    feed = podcasts.parse_feed(RSS)
+    assert feed["title"] == "Le Podcast du Samedi Soir"
+    assert feed["author"] == "Studio Test"
+    assert feed["cover"] == "https://cdn.example/cover.jpg"
+    assert len(feed["episodes"]) == 2  # l'item sans enclosure est ignoré
+    ep1, ep2 = feed["episodes"]
+    assert ep1["guid"] == "ep-001" and ep1["title"] == "Episode 1 : le debut"
+    assert ep1["duration"] == 3723  # 1:02:03
+    assert ep1["url"] == "https://cdn.example/ep1.mp3" and ep1["mime"] == "audio/mpeg"
+    assert ep2["duration"] == 35 * 60 + 12
+    assert ep1["published"] > 0 and ep1["published"] > ep2["published"] - 10**9
+
+
+def test_parse_feed_rejects_junk():
+    with pytest.raises(RuntimeError):
+        podcasts.parse_feed(b"<html><body>ce n'est pas un flux</body></html>")
+    with pytest.raises(RuntimeError):
+        podcasts.parse_feed(b"pas du xml")
+
+
+def test_subscribe_then_refresh_no_duplicates(fresh_db, monkeypatch):
+    monkeypatch.setattr(podcasts, "_fetch", lambda url: RSS)
+    out = podcasts.subscribe("https://feeds.example/lepodcast.rss")
+    assert out["title"] == "Le Podcast du Samedi Soir"
+    assert out["episodes"] == 2 and out["added"] == 2
+
+    # re-souscription + refresh : rien ne se duplique (dédoublonnage par guid)
+    again = podcasts.subscribe("https://feeds.example/lepodcast.rss")
+    assert again["id"] == out["id"] and again["added"] == 0 and again["episodes"] == 2
+    assert podcasts.refresh(out["id"]) == 0
+    assert len(podcasts.episodes(out["id"])) == 2
+
+
+def test_podcast_api_routes(fresh_db, monkeypatch):
+    monkeypatch.setattr(main, "_check_public_url", lambda url: None)  # pas de DNS en test
+    monkeypatch.setattr(podcasts, "_fetch", lambda url: RSS)
+    c = TestClient(main.app)  # accès libre : tout le monde admin
+
+    r = c.post("/api/podcasts", json={"url": "pas une url"})
+    assert r.status_code == 400
+
+    r = c.post("/api/podcasts", json={"url": "https://feeds.example/lepodcast.rss"})
+    assert r.status_code == 200 and r.json()["added"] == 2, r.text
+    pid = r.json()["id"]
+
+    r = c.get("/api/podcasts")
+    assert r.status_code == 200 and r.json()["podcasts"][0]["id"] == pid
+
+    r = c.get(f"/api/podcasts/{pid}/episodes")
+    eps = r.json()["episodes"]
+    assert len(eps) == 2 and eps[0]["guid"] == "ep-002"  # le plus récent en premier
+
+    r = c.get(f"/api/podcasts/episodes/{eps[0]['id']}")
+    assert r.status_code == 200 and r.json()["show"] == "Le Podcast du Samedi Soir"
+
+    r = c.post(f"/api/podcasts/{pid}/refresh")
+    assert r.status_code == 200 and r.json()["added"] == 0
+
+    r = c.delete(f"/api/podcasts/{pid}")
+    assert r.status_code == 200
+    assert c.get(f"/api/podcasts/{pid}/episodes").status_code == 404
+
+
+def test_videos_bad_id_is_rejected(fresh_db):
+    c = TestClient(main.app)
+    r = c.get("/api/videos/../../etc/stream")
+    assert r.status_code in (400, 404)
+    r = c.get("/api/videos/search")  # recherche vide
+    assert r.status_code == 400

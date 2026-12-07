@@ -460,6 +460,8 @@ _LISTENER_WRITE = [
     ("POST", r"/api/net/want"),
     ("*", r"/api/playlists(/\d+(/.*)?)?"), ("*", r"/api/smart(/.*)?"),
     ("POST", r"/api/sync/broadcast"), ("POST", r"/api/pi/cmd"), ("POST", r"/api/dev/client"),
+    ("*", r"/api/podcasts(/.*)?"),  # s'abonner, rafraîchir, télécharger des épisodes
+
     ("*", r"/api/me(/.*)?"), ("POST", r"/api/settings/password"), ("*", r"/api/jam(/.*)?"),
     ("POST", r"/api/resume"), ("POST", r"/api/asks"), ("DELETE", r"/api/asks/\d+"),
 ]

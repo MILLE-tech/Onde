@@ -16,6 +16,7 @@ import { bindSmart, smartView, openSmartEditor, smartCover } from "./smart.js";
 import { bindViews, home, search, library, album, artist, netAlbum, playlist, liked, tracks, genre, importView, jamView } from "./views.js";
 import { bindViews2, stats, wrapped, settingsView } from "./views2.js";
 import { asksView } from "./asks.js";
+import { bindMedia, videosView, podcastsView, podcastView } from "./media.js";
 import { showWhatsNew } from "./whatsnew.js";
 import { bindDashboard, dashboardView, startAskBadge } from "./dashboard.js";
 import { bindLyrics, setVisible as setLyricsVisible } from "./lyrics.js";
@@ -59,6 +60,9 @@ const routes = [
   [/^\/genre\/(.+)$/, genre, "genre"],
   [/^\/import$/, importView, "import"],
   [/^\/stats$/, stats, "stats"],
+  [/^\/videos$/, videosView, "videos"],
+  [/^\/podcasts$/, podcastsView, "podcasts"],
+  [/^\/podcast\/(\d+)$/, podcastView, "podcast"],
   [/^\/wrapped(?:\/(\d{4}))?$/, wrapped, "wrapped"],
   [/^\/settings$/, settingsView, "settings"],
   [/^\/downloads$/, downloadsView, "downloads"],
@@ -208,6 +212,7 @@ bindDialogs(player, router, {
 });
 bindViews({ setColor, setTopTitle, player, get info() { return info; }, refresh: () => router.refresh(), playKey });
 bindViews2({ setColor, setTopTitle, player, get info() { return info; }, refresh: () => router.refresh(), playKey });
+bindMedia({ player, refresh: () => router.refresh() });
 bindDownloads({ setColor, setTopTitle, player, refresh: () => router.refresh() });
 bindSmart({ setColor, setTopTitle, player, refresh: () => router.refresh() });
 bindDashboard({ setColor });

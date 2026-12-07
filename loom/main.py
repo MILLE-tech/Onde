@@ -29,7 +29,7 @@ from starlette.staticfiles import StaticFiles
 
 from . import api_models as M
 from . import asks, autoupdate, dashboard, quota, scrobble, share, terms
-from . import align, backup, clean, jam, updater, first_run, follow, users, config, covers, db, devlog, discover, library, lyrics, net, net_stream, net_wants, netinfo, notify, remote, restart, settings, stats, tls, transcode, tidy
+from . import align, backup, clean, jam, updater, first_run, follow, users, config, covers, db, devlog, discover, library, lyrics, net, net_stream, net_wants, podcasts, videos, netinfo, notify, remote, restart, settings, stats, tls, transcode, tidy
 from . import gateway
 from .pi_player import player
 from .routes_import import router as import_router
@@ -264,7 +264,8 @@ input{width:100%;padding:13px 15px;border-radius:10px;border:1px solid #2c2c36;b
 input:focus{border-color:#a48bff;box-shadow:0 0 0 3px #a48bff33}
 button{padding:14px;border:0;border-radius:999px;background:#a48bff;color:#0d0b14;font:inherit;font-weight:700;cursor:pointer}
 .err{color:#ff8f8f}.ok{color:#8fe3a8}a{color:#a48bff;font-size:14px;text-align:center}
-label.chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.4}label.chk input{width:18px;height:18px;flex:none;margin:1px 0 0;accent-color:#a48bff}label.chk a{font-size:13px}"""
+label.chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.4}label.chk input{width:18px;height:18px;flex:none;margin:1px 0 0;accent-color:#a48bff}label.chk a{font-size:13px}
+.wm{font-weight:800;font-size:32px;letter-spacing:8px;color:#f4f4f6;text-indent:8px}"""
 
 
 def _auth_page(title: str, intro: str, fields: str, button: str, action: str, msg: str = "", foot: str = "",
@@ -272,7 +273,7 @@ def _auth_page(title: str, intro: str, fields: str, button: str, action: str, ms
     html = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Loom — {htmllib.escape(title)}</title>
 <link rel="icon" href="/static/icons/icon-192.png"><meta name="theme-color" content="#08080b"><style>{AUTH_CSS}</style></head>
-<body><form method="post" action="{htmllib.escape(action)}"><img src="/static/icons/icon-192.png" alt="">
+<body><form method="post" action="{htmllib.escape(action)}"><div class="wm">LOOM</div><img src="/static/icons/icon-192.png" alt="">
 <h1>{htmllib.escape(title)}</h1><p>{intro}</p>{msg}{fields}<button type="submit">{htmllib.escape(button)}</button>{foot}</form></body></html>"""
     return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
 
@@ -292,7 +293,7 @@ _F_MAIL = '<label>Mail (facultatif, pour retrouver ton mot de passe)<input type=
 
 def _login_page(msg: str = "", status: int = 200) -> HTMLResponse:
     foot = '<a href="/forgot">Mot de passe oublié ?</a>'
-    return _auth_page("Loom", "Connecte-toi avec ton pseudo et ton mot de passe.", _F_NAME + _F_PWD,
+    return _auth_page("Connexion", "Connecte-toi avec ton pseudo et ton mot de passe.", _F_NAME + _F_PWD,
                       "Se connecter", "/login", msg, foot, status)
 
 
@@ -1601,6 +1602,134 @@ def meta_artist(q: str = ""):
 @app.get("/api/meta/album")
 def meta_album(artist: str = "", title: str = ""):
     return covers.net_album(artist, title)
+
+
+# ------------------------------------------------------------------ podcasts
+@app.get("/api/podcasts")
+def podcasts_list():
+    """Les abonnements ; rafraîchit les flux périmés en tâche de fond au passage."""
+    import threading
+
+    threading.Thread(target=podcasts.refresh_stale, daemon=True).start()
+    return J({"podcasts": podcasts.list_all()})
+
+
+@app.post("/api/podcasts")
+def podcasts_subscribe(body: dict = Body(...)):
+    """S'abonner à un flux RSS de podcast ({url})."""
+    url = _text(body.get("url"), 2000, "adresse du flux RSS attendue")
+    if not url:
+        raise HTTPException(400, "Il faut l'adresse du flux RSS (https://…)")
+    _check_public_url(url)
+    try:
+        return J(podcasts.subscribe(url))
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.delete("/api/podcasts/{pid}")
+def podcasts_unsubscribe(pid: int):
+    podcasts.delete(pid)
+    return J({"ok": True})
+
+
+@app.post("/api/podcasts/{pid}/refresh")
+def podcasts_refresh(pid: int):
+    try:
+        return J({"added": podcasts.refresh(pid), "episodes": podcasts._count(pid)})
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc))
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/api/podcasts/{pid}/episodes")
+def podcasts_episodes(pid: int):
+    if not podcasts.get(pid):
+        raise HTTPException(404, "Podcast introuvable")
+    return J({"episodes": podcasts.episodes(pid)})
+
+
+@app.get("/api/podcasts/episodes/{eid}")
+def podcasts_episode(eid: int):
+    ep = podcasts.episode(eid)
+    if not ep:
+        raise HTTPException(404, "Épisode introuvable")
+    pod = podcasts.get(ep["podcast_id"]) or {}
+    return J({**ep, "show": pod.get("title") or "", "cover": pod.get("cover") or ""})
+
+
+@app.post("/api/podcasts/episodes/{eid}/download")
+def podcasts_download(eid: int):
+    """Télécharge l'épisode dans Musique/Podcasts/ (écoute hors connexion)."""
+    try:
+        return J(podcasts.download(eid))
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Téléchargement impossible : {exc}")
+
+
+@app.delete("/api/podcasts/episodes/{eid}/download")
+def podcasts_download_delete(eid: int):
+    podcasts.remove_download(eid)
+    return J({"ok": True})
+
+
+@app.get("/api/podcasts/episodes/{eid}/stream")
+def podcasts_stream(request: Request, eid: int):
+    """L'audio de l'épisode : fichier local s'il est téléchargé, sinon flux relayé (Range compris)."""
+    ep = podcasts.episode(eid)
+    if not ep:
+        raise HTTPException(404, "Épisode introuvable")
+    if ep["path"] and Path(ep["path"]).is_file():
+        return FileResponse(ep["path"], media_type=ep["mime"] or "audio/mpeg")
+    rng = request.headers.get("range") or ""
+    hdrs = {"Range": rng} if rng else None
+    upstream = net.stream(ep["url"], read_timeout=30.0, headers=hdrs)
+    try:
+        resp = upstream.__enter__()
+    except net.NetError:
+        raise HTTPException(502, "Flux de l'épisode injoignable")
+    status = resp.status_code
+    passthru = {k: v for k, v in resp.headers.items()
+                if k in ("content-length", "content-range", "accept-ranges")}
+    passthru.setdefault("accept-ranges", "bytes")
+    media = resp.headers.get("content-type") or ep["mime"] or "audio/mpeg"
+
+    def relay():
+        try:
+            for chunk in resp.iter_bytes(1 << 16):
+                yield chunk
+        finally:
+            upstream.__exit__(None, None, None)
+
+    return StreamingResponse(relay(), status_code=status, headers=passthru, media_type=media)
+
+
+# ------------------------------------------------------------------ vidéos YouTube
+@app.get("/api/videos/search")
+def videos_search(q: str = ""):
+    try:
+        return J({"videos": videos.search(q)})
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Recherche vidéo impossible : {exc}")
+
+
+@app.get("/api/videos/{vid}/stream")
+def videos_stream(vid: str):
+    """Redirige vers un flux MP4 progressif (lu nativement par <video>)."""
+    try:
+        info = videos.resolve(vid)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Flux vidéo indisponible : {exc}")
+    return RedirectResponse(info["url"], status_code=302)
 
 
 @app.get("/loom.crt", include_in_schema=False)

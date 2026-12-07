@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.5.1": [
+    ["video", "Nouveau : Vid\u00e9os YouTube et Podcasts", "Deux nouvelles pages dans le menu de gauche. \u00ab Vid\u00e9os \u00bb : cherche un clip, un live, un concert et regarde-le sur place (ou garde juste l'audio dans ta biblioth\u00e8que). \u00ab Podcasts \u00bb : colle l'adresse RSS d'un podcast pour t'abonner, \u00e9couter les \u00e9pisodes dans le lecteur habituel et les t\u00e9l\u00e9charger pour l'\u00e9coute hors connexion."],
+  ],
   "1.5.0": [
     ["expand", "LOOM — le grand renommage", "L'appli s'appelle désormais LOOM, partout : serveur, base de données, préférences, sauvegardes. Tes musiques, tes likes, tes playlists et tes réglages sont conservés (migration automatique). C'est la même appli, avec son vrai nom."],
   ],

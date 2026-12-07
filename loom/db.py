@@ -17,6 +17,29 @@ current_uid: ContextVar[int] = ContextVar("onde_uid", default=1)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS podcasts(
+    id INTEGER PRIMARY KEY,
+    url TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    author TEXT,
+    cover TEXT,
+    description TEXT,
+    added_at REAL,
+    last_refresh REAL
+);
+CREATE TABLE IF NOT EXISTS pod_episodes(
+    id INTEGER PRIMARY KEY,
+    podcast_id INT NOT NULL REFERENCES podcasts(id) ON DELETE CASCADE,
+    guid TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    published REAL,
+    duration INT,
+    url TEXT NOT NULL,
+    size INT,
+    mime TEXT,
+    path TEXT,
+    added_at REAL
+);
 CREATE TABLE IF NOT EXISTS covers(
     id TEXT PRIMARY KEY, color TEXT, w INT, h INT, created REAL
 );

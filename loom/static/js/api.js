@@ -11,6 +11,17 @@ const netHash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((
 export const netId = (t) => `net:${netHash(`${String(t?.title || "").toLowerCase()}|${String(t?.artist || "").toLowerCase()}`)}`;
 export const netSrc = (t) => `/api/net/stream?title=${encodeURIComponent(t.title || "")}&artist=${encodeURIComponent(t.artist || "")}`;
 /** Met le titre du net dans le cache (même forme qu'un titre local) et renvoie son id. */
+// --- podcasts (épisodes joués par le lecteur habituel, flux relayé par le serveur) -------------
+export const podId = (ep) => `pod:${ep.id}`;
+export const podSrc = (ep) => `/api/podcasts/episodes/${ep.id}/stream`;
+export function cachePodTrack(ep) {
+  const id = podId(ep);
+  trackCache.set(id, { id, title: ep.title, artist: ep.show || "Podcast", album: ep.show || "",
+                       dur: ep.duration || 0, cover: ep.cover || ep.image || "", ext: "",
+                       net: true, pod: true });
+  return id;
+}
+
 export function cacheNetTrack(t) {
   const id = netId(t);
   trackCache.set(id, { id, title: t.title, artist: t.artist, album: t.album || "", dur: t.dur || t.duration || 0,

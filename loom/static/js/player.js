@@ -13,7 +13,7 @@
 //    à la même position), et surveillance des blocages de flux.
 //  - musique téléchargée (écoute hors connexion) : lue depuis l'appareil, sans réseau ; hors
 //    connexion, les titres absents de l'appareil sont sautés.
-import { api, trackCache, ensureTracks, emit as emitBus, netSrc, cacheNetTrack, OFFLINE_MSG } from "./api.js";
+import { api, trackCache, ensureTracks, emit as emitBus, netSrc, podSrc, cacheNetTrack, OFFLINE_MSG } from "./api.js";
 import { shuffleArr, storage, canPlayExt, markUnplayable, artworkUrl } from "./util.js";
 import { offline } from "./offline.js";
 
@@ -228,6 +228,7 @@ export class Player extends EventTarget {
   }
   _remoteSrc(id, retry = false) {
     const t = trackCache.get(id);
+    if (t?.pod) return podSrc(t) + (retry ? `&r=${Date.now()}` : ""); // épisode de podcast : flux relayé
     if (t?.net) return netSrc(t) + (retry ? `&r=${Date.now()}` : ""); // titre du net : flux relayé par le serveur
     let url = `/api/tracks/${id}/stream`;
     if (t && t.ext && !canPlayExt(t.ext)) url += "?t=1"; // format non lu par ce navigateur : converti par le Pi
@@ -630,7 +631,7 @@ export class Player extends EventTarget {
     if (this.index < this.queue.length - 2) return;
     this._autoLoading = true;
     const seeds = this.queue.slice(Math.max(0, this.index - 4), this.index + 1);
-    const seed = seeds.map((id) => trackCache.get(id)).filter((t) => t?.net).pop();
+    const seed = seeds.map((id) => trackCache.get(id)).filter((t) => t?.net && !t?.pod).pop();
     if (seed) { this._autoNet(seed); return; } // file du net : on enchaîne sur le même style (radio)
     const exclude = this.queue.slice(-300);
     api.get(`/api/radio?tracks=${seeds.join(",")}&exclude=${exclude.join(",")}&limit=25`)
