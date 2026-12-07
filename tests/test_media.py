@@ -255,3 +255,73 @@ def test_videos_account_route(fresh_db, monkeypatch, tmp_path):
     assert c.get("/api/videos/account").json() == {"connected": True}
     # les options yt-dlp intègrent bien le fichier
     assert videos._cookies_opts()["cookiefile"] == str(tmp_path / "cookies.txt")
+
+
+def test_video_master_playlist_has_audio(fresh_db, monkeypatch):
+    """Le son est dans une playlist séparée chez YouTube : le manifeste doit combiner les deux."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from loom import net, videos
+
+    monkeypatch.setattr(videos, "resolve", lambda vid: {
+        "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/itag/232",
+        "audio_url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/itag/234",
+        "title": "T", "dur": 10})
+    monkeypatch.setattr(net, "get_text", lambda url, **kw: (
+        "#EXTM3U\n#EXTINF:4.0,\nhttps://rr4---sn-a5mlrnek.googlevideo.com/videoplayback/seg1.ts\n"))
+    c = TestClient(main.app)
+    r = c.get("/api/videos/8nW4jypamrA/stream")
+    assert r.status_code == 200, r.text
+    lines = r.text.splitlines()
+    assert lines[0] == "#EXTM3U"
+    assert "#EXT-X-MEDIA:TYPE=AUDIO" in lines[1] and 'URI="/api/videos/proxy?u=' in lines[1]
+    assert 'AUDIO="aud"' in lines[2]
+    assert lines[3].startswith("/api/videos/proxy?u=")
+    # l'URI audio décodée pointe bien vers le manifeste audio (itag 234)
+    from urllib.parse import unquote
+    u = parse_qs(urlsplit(lines[1].split('URI="')[1].rstrip('"')).query)["u"][0]
+    assert "itag/234" in u
+
+
+def test_podcast_episode_stream_e2e(fresh_db, monkeypatch):
+    """Abonnement → épisodes → flux de l'épisode : le chemin complet du navigateur."""
+    from loom import net
+
+    monkeypatch.setattr(main, "_check_public_url", lambda url: None)  # pas de DNS en test
+    monkeypatch.setattr(podcasts, "_fetch", lambda url: RSS)
+    c = TestClient(main.app)
+    r = c.post("/api/podcasts", json={"url": "https://feeds.example/pod.xml"})
+    assert r.status_code == 200, r.text
+    pid = r.json()["id"]
+    eps = c.get(f"/api/podcasts/{pid}/episodes").json()["episodes"]
+    assert len(eps) == 2  # l'item sans enclosure est ignoré
+    eid = eps[0]["id"]
+
+    class FakeResp:
+        status_code = 200
+        headers = {"Content-Type": "audio/mpeg", "Content-Length": "65536", "Accept-Ranges": "bytes"}
+
+        def iter_bytes(self, n):
+            yield b"A" * 65536
+
+    class FakeCtx:
+        def __enter__(self):
+            return FakeResp()
+
+        def __exit__(self, *a):
+            return False
+
+    seen = {}
+    def fake_stream(url, *, read_timeout=20.0, headers=None):
+        seen["url"], seen["headers"] = url, headers
+        return FakeCtx()
+
+    monkeypatch.setattr(net, "stream", fake_stream)
+    # exactement ce que fait le lecteur : GET /api/podcasts/episodes/<id sans préfixe>/stream
+    r = c.get(f"/api/podcasts/episodes/{eid}/stream", headers={"Range": "bytes=0-65535"})
+    assert r.status_code == 200, r.text
+    assert len(r.content) == 65536
+    assert seen["headers"] == {"Range": "bytes=0-65535"}
+    # et l'ancienne URL cassée (pod:123) donne bien une erreur, pas un silence
+    r2 = c.get("/api/podcasts/episodes/pod:123/stream")
+    assert r2.status_code in (400, 404, 422)

@@ -1814,15 +1814,16 @@ def videos_account():
 
 
 @app.get("/api/videos/{vid}/stream")
-def videos_stream(request: Request, vid: str):
-    """La playlist HLS de la vidéo (les morceaux sont relayés par le serveur)."""
+def videos_stream(vid: str):
+    """Le manifeste maître de la vidéo (vidéo + audio combinés, tout relayé par le serveur)."""
     try:
-        info = videos.resolve(vid)
+        body = videos.playlist(vid)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"Flux vidéo indisponible : {exc}")
-    return _video_m3u8(info["url"], request)
+    return Response(body, media_type="application/vnd.apple.mpegurl",
+                    headers={"Cache-Control": "no-store"})
 
 
 @app.get("/loom.crt", include_in_schema=False)

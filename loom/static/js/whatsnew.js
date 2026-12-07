@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.5.5": [
+    ["video", "Le son des vidéos est de retour", "YouTube sépare l'image et le son dans ses flux : la lecture n'embarquait que l'image. Les deux sont maintenant combinés automatiquement — image ET son dans chaque vidéo."],
+  ],
   "1.5.4": [
     ["mic", "Podcasts en français + compte YouTube en option", "La recherche de podcasts fouille maintenant le catalogue français d'Apple. Côté vidéos, tu peux connecter ton compte Google (fichier cookies déposé sur le NAS) pour débloquer les vidéos privées et les limites d'âge — la page Vidéos t'explique comment, en 4 étapes."],
   ],

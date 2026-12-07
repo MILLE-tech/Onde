@@ -46,15 +46,25 @@ def _cookies_opts() -> dict:
     return {"cookiefile": str(p)} if p.exists() else {}
 
 
-def _pick_hls(formats: list[dict]) -> str | None:
-    """L'URL de la playlist HLS la plus haute en qualité <= 720p (ou la meilleure dispo)."""
+def _pick_hls_pair(formats: list[dict]):
+    """Le couple (vidéo, audio) HLS.
+
+    Les variantes HLS de YouTube sont séparées : la vidéo seule (itag 229-625) et le son
+    à part (itag 233/234). On prend la meilleure vidéo h264 <= 720p (lisible partout) et
+    la meilleure piste audio. Si l'app n'a pas de piste audio séparée, video seul revient."""
     cands = [f for f in formats if f.get("protocol") == "m3u8_native" and f.get("url")]
-    if not cands:
-        return None
-    low = [f for f in cands if (f.get("height") or 0) and f["height"] <= 720]
-    pool = low or cands
-    pool.sort(key=lambda f: (f.get("height") or 0, f.get("tbr") or 0))
-    return pool[-1]["url"]
+    vids = [f for f in cands if f.get("vcodec") and f.get("vcodec") != "none"]
+    auds = [f for f in cands if f.get("vcodec") == "none"]
+    if not vids:
+        return None, None
+    low = [f for f in vids if (f.get("height") or 0) and f["height"] <= 720]
+    pool = low or vids
+    # h264 (avc1) en préférence : lisible par tous les navigateurs, puis la plus haute qualité
+    pool.sort(key=lambda f: (str(f.get("vcodec", "")).startswith("avc1"),
+                             f.get("height") or 0, f.get("tbr") or 0))
+    video = pool[-1]
+    audio = max(auds, key=lambda f: (f.get("tbr") or 0)) if auds else None
+    return video, audio
 
 
 def _clean_video_id(vid: str) -> str:
@@ -108,10 +118,11 @@ def resolve(vid: str) -> dict:
     }
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
-    url = _pick_hls(info.get("formats") or [])
-    if not url:
+    video, audio = _pick_hls_pair(info.get("formats") or [])
+    if not video:
         raise RuntimeError("Flux HLS indisponible pour cette vidéo")
-    data = {"url": url, "title": (info.get("title") or vid)[:200],
+    data = {"url": video["url"], "audio_url": (audio or {}).get("url", ""),
+            "title": (info.get("title") or vid)[:200],
             "dur": int(info.get("duration") or 0), "channel": (info.get("channel") or "")[:120]}
     with _lock:
         if len(_cache) > 64:
@@ -130,22 +141,38 @@ def _proxy_url(url: str) -> str:
     return f"/api/videos/proxy?u={quote(url, safe='')}"
 
 
-def playlist(vid: str) -> str:
-    """La playlist HLS de la vidéo, réécrite pour que chaque morceau passe par le serveur."""
+def _rewrite_playlist(url: str) -> str:
+    """Une playlist HLS YouTube, chaque morceau pointant vers le relais du serveur."""
     from urllib.parse import urljoin
-    import re as _re
-    info = resolve(vid)
-    text = net.get_text(info["url"], deadline=20.0)
-    base = info["url"]
+    text = net.get_text(url, deadline=20.0)
     out = []
     for line in text.splitlines():
         s = line.strip()
         if not s or s.startswith("#"):
             out.append(line)
             continue
-        absu = urljoin(base, s)
-        out.append(_proxy_url(absu))
+        out.append(_proxy_url(urljoin(url, s)))
     return "\n".join(out) + "\n"
+
+
+def playlist(vid: str) -> str:
+    """Le manifeste maître de la vidéo : vidéo + piste audio combinées (le son est
+    dans une playlist séparée chez YouTube), chaque flux passant par le serveur."""
+    from urllib.parse import quote
+    info = resolve(vid)
+    body = _rewrite_playlist(info["url"])
+    audio_url = info.get("audio_url") or ""
+    if not audio_url:
+        return body  # pas de piste audio séparée : la playlist vidéo telle quelle
+    audio_uri = "/api/videos/proxy?u=" + quote(audio_url, safe="")
+    video_uri = "/api/videos/proxy?u=" + quote(info["url"], safe="")
+    return "\n".join([
+        "#EXTM3U",
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES,URI="'
+        + audio_uri + '"',
+        '#EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO="aud"',
+        video_uri,
+    ]) + "\n"
 
 
 def relay(u: str, level: int = 0):
