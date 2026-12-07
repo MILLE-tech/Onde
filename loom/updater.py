@@ -109,7 +109,9 @@ def apply(data: bytes) -> dict:
         written += 1
     # grand renommage : l'ancien code onde/ (hors shim) est retiré pour ne pas traîner
     if (root / "loom" / "main.py").is_file():
-        keep = {"__init__.py", "__main__.py"}  # le shim de compat reste (python -m onde)
+        # le shim de compat reste : __main__ (python -m onde), main.py (détection des
+        # vieux updaters) et config.py (timbre de version lu par les vieux updaters)
+        keep = {"__init__.py", "__main__.py", "main.py", "config.py"}
         removed = 0
         onde_dir = root / "onde"
         if onde_dir.is_dir():
