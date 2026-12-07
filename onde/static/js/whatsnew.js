@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.15": [
+    ["queue", "Mini-lecteur : tout est cliquable", "Le mini-lecteur sorti est maintenant une vraie petite fenêtre de l'appli, sans aucun bouton de Chrome dedans : play/pause, précédent, suivant, cœur (il devient vert), barre de temps déplaçable et file d'attente où tu cliques un titre pour le lancer."],
+  ],
   "1.4.14": [
     ["play", "PiP : boutons cliquables au survol", "La fenêtre mini-lecteur envoie maintenant un flux audio (silencieux) : les boutons play/pause et suivant/précédent de Chrome apparaissent au survol et pilotent vraiment la lecture. Le bouton play dessiné pointe aussi dans le bon sens."],
   ],

@@ -390,7 +390,7 @@ let seeking = false;
 function renderTrack() {
   const t = player.current;
   playerEl.classList.toggle("is-empty", !t);
-  $$(".p-title").forEach((el) => {
+  $$P(".p-title").forEach((el) => {
     el.textContent = t ? t.title : "";
     if (el.tagName === "A") el.href = t ? `#/album/${t.albumId}` : "#/";
   });
@@ -420,6 +420,7 @@ function renderTrack() {
   if (t && !player.paused) document.title = `${t.title} • ${t.artist}`;
   if (!np.hidden) renderQueueInto($("#np-queue"), true);
   renderNext();
+  renderPipQueue();
 }
 // « À suivre : … » sous les commandes du lecteur plein écran (téléphone, tablette)
 function renderNext() {
@@ -589,6 +590,7 @@ $(".p-pip")?.addEventListener("click", (e) => {
   e.stopPropagation();
   if (document.pictureInPictureElement) { document.exitPictureInPicture().catch(() => {}); return; }
   if (pipWin && !pipWin.closed) { pipWin.close(); return; } // déjà sorti : on le rentre
+  if (player.hasTrack && "documentPictureInPicture" in window) { popoutDoc(); return; }
   if (player.hasTrack && "requestPictureInPicture" in HTMLVideoElement.prototype) { popoutPip(); return; }
   togglePip();
 });
@@ -752,32 +754,111 @@ async function popoutPip() {
 }
 
 // secours : fenêtre Document PiP (mêmes commandes que la carte, copiées dans la fenêtre)
+function renderPipQueue() {
+  const w = pipWin;
+  if (!w || w.closed) return;
+  const box = w.document.querySelector(".mp-ql");
+  if (!box) return;
+  const i = player.index;
+  const list = player.queue.slice(Math.max(0, i), i + 80);
+  box.innerHTML = list.map((id, k) => {
+    const t = trackCache.get(id);
+    if (!t) return "";
+    return `<div class="pq-row${k === 0 ? " cur" : ""}" data-qi="${Math.max(0, i) + k}">
+      <div class="pq-cv">${cover(t.cover, 96, t.album)}</div>
+      <div class="pq-tt"><div class="pq-t1">${esc(t.title)}</div><div class="pq-t2">${esc(t.artist || "")}</div></div>
+      <div class="pq-dur">${t.dur ? fmtTime(t.dur) : ""}</div></div>`;
+  }).join("");
+  const qs = w.document.querySelector(".mp-qs");
+  if (qs) qs.textContent = player.source?.label ? `Depuis ${player.source.label}` : "Lecture en cours";
+  box.querySelector(".cur")?.scrollIntoView({ block: "nearest" });
+}
+
+// mini-lecteur « sorti » : une vraie fenêtre HTML (Document PiP) — tous les boutons sont
+// cliquables (lecture, suivant, cœur, file d'attente), et il n'y a AUCUN bouton Chrome dedans.
 async function popoutDoc() {
   try {
-    const w = await window.documentPictureInPicture.requestWindow({ width: 360, height: 470 });
+    const w = await window.documentPictureInPicture.requestWindow({ width: 800, height: 560 });
     pipWin = w;
     w.document.title = "Loom — mini-lecteur";
     for (const [k, v] of Object.entries(document.documentElement.dataset)) w.document.documentElement.dataset[k] = v;
-    document.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => w.document.head.append(el.cloneNode(true)));
     const sym = document.querySelector("body > svg[aria-hidden]");
     if (sym) w.document.body.append(sym.cloneNode(true));
-    const card = pipEl.cloneNode(true);
-    card.hidden = false;
-    card.classList.add("free");
-    card.querySelector(".pip-head")?.remove();
-    w.document.body.append(card);
-    w.document.body.style.margin = "0";
+    const st = w.document.createElement("style");
+    st.textContent = `
+      body { margin:0; background:#212124; color:#fff; font-family:'Segoe UI',system-ui,sans-serif; overflow:hidden; user-select:none; }
+      .ic { width:1em; height:1em; fill:currentColor; display:block; }
+      .mp { display:flex; height:100vh; }
+      .mp-main { flex:1; min-width:0; display:flex; flex-direction:column; padding:26px; }
+      .mp-head { display:flex; gap:20px; align-items:center; min-height:0; }
+      .mp-cv { width:min(180px,42vw); aspect-ratio:1; border-radius:10px; overflow:hidden; flex:none; background:#2c2c30; box-shadow:0 14px 34px #0009; }
+      .mp-cv img { width:100%; height:100%; object-fit:cover; display:block; }
+      .mp-cv .ph { width:100%; height:100%; display:grid; place-items:center; }
+      .mp-cv .ph .ic { font-size:44px; }
+      .mp-tt { min-width:0; }
+      .mp-t1 { font-size:24px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .mp-t2 { font-size:16px; color:#a7a7a7; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .mp-spacer { flex:1; }
+      .mp-prog { display:flex; align-items:center; gap:12px; color:#a7a7a7; font-size:13px; }
+      .mp-prog input[type=range] { flex:1; accent-color:#fff; height:4px; cursor:pointer; }
+      .mp-ctl { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:16px; }
+      .mp-ctl button { background:none; border:0; padding:0; color:#c9c9c9; cursor:pointer; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; font-size:22px; transition:transform .12s, color .12s; }
+      .mp-ctl button:hover { color:#fff; transform:scale(1.07); }
+      .mp-ctl .p-play { background:#fff; color:#111; width:58px; height:58px; font-size:26px; }
+      .mp-ctl .p-play:hover { color:#111; transform:scale(1.05); }
+      .mp-like { color:#a7a7a7 !important; }
+      .mp-like.on { color:#1db954 !important; }
+      .mp-q { width:300px; border-left:1px solid #ffffff14; display:flex; flex-direction:column; }
+      .mp-qh { padding:20px 20px 10px; font-weight:700; font-size:17px; }
+      .mp-qs { padding:0 20px 6px; font-size:12.5px; color:#8f8f8f; }
+      .mp-ql { flex:1; overflow-y:auto; padding:0 8px 12px; }
+      .pq-row { display:flex; gap:10px; align-items:center; padding:7px 10px; border-radius:6px; cursor:pointer; }
+      .pq-row:hover { background:#ffffff12; }
+      .pq-cv { width:38px; height:38px; border-radius:4px; overflow:hidden; flex:none; background:#2c2c30; }
+      .pq-cv img { width:100%; height:100%; object-fit:cover; display:block; }
+      .pq-tt { min-width:0; flex:1; }
+      .pq-t1 { font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .pq-t2 { font-size:12px; color:#8f8f8f; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .pq-dur { font-size:12px; color:#7a7a7a; flex:none; }
+      .pq-row.cur .pq-t1 { color:#1db954; }
+      @media (max-width:620px) { .mp { flex-wrap:wrap; } .mp-q { width:100%; border-left:0; border-top:1px solid #ffffff14; max-height:45vh; } }`;
+    w.document.head.append(st);
+    w.document.body.innerHTML = `
+      <div class="mp">
+        <div class="mp-main">
+          <div class="mp-head">
+            <div class="mp-cv"><div class="p-cover pip-art"></div></div>
+            <div class="mp-tt"><div class="p-title mp-t1"></div><div class="p-artist mp-t2"></div></div>
+          </div>
+          <div class="mp-spacer"></div>
+          <div class="mp-prog"><span class="p-cur">0:00</span><input type="range" class="p-seek" min="0" max="1000" value="0" step="1"><span class="p-dur">0:00</span></div>
+          <div class="mp-ctl">
+            <button class="p-prev" aria-label="Précédent">${icon("prev")}</button>
+            <button class="p-play" aria-label="Lecture / pause">${icon("play")}</button>
+            <button class="p-next" aria-label="Suivant">${icon("next")}</button>
+            <button class="p-like mp-like" aria-label="Liker">${icon("heart")}</button>
+          </div>
+        </div>
+        <div class="mp-q"><div class="mp-qh">File d'attente</div><div class="mp-qs"></div><div class="mp-ql"></div></div>
+      </div>`;
     bindControls(w.document);
     w.document.querySelectorAll(".p-seek").forEach(bindSeek);
-    renderTrack(); renderState(); renderTime();
+    w.document.querySelector(".mp-ql")?.addEventListener("click", (e) => {
+      const row = e.target.closest("[data-qi]");
+      if (row) player.jump(+row.dataset.qi);
+    });
+    renderTrack(); renderState(); renderTime(); renderPipQueue();
     w.addEventListener("pagehide", () => {
       if (pipWin === w) pipWin = null;
       renderState();
       if (player.hasTrack) togglePip(true);
     });
-  } catch { toast("Impossible d'ouvrir le mini-lecteur flottant ici"); }
+  } catch {
+    // pas de Document PiP ici : fenêtre vidéo PiP (boutons Chrome) puis carte dans la page
+    if ("requestPictureInPicture" in HTMLVideoElement.prototype) return popoutPip();
+    toast("Impossible d'ouvrir le mini-lecteur flottant ici");
+  }
 }
-
 pipVideo?.addEventListener("leavepictureinpicture", () => {
   pipActive = false;
   if (player.hasTrack) togglePip(true); // la carte revient dans la page
