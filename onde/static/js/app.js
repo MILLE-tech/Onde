@@ -822,19 +822,36 @@ async function popoutDoc() {
       .pq-dur { font-size:12px; color:#7a7a7a; flex:none; }
       .pq-row.cur .pq-t1 { color:#1db954; }
       @media (max-width:620px) { .mp { flex-wrap:wrap; } .mp-q { width:100%; border-left:0; border-top:1px solid #ffffff14; max-height:45vh; } }
-      /* fenêtre aplatie (bande) : tout se serre sur une ou deux lignes, boutons toujours visibles */
-      @media (max-height:300px) {
-        .mp-main { flex-direction:row; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:10px 16px; }
-        .mp-head { flex:1 1 200px; min-width:140px; flex-wrap:nowrap; }
-        .mp-cv { width:clamp(40px,14vh,54px); border-radius:6px; box-shadow:none; }
-        .mp-cv .ph .ic { font-size:18px; }
-        .mp-t1 { font-size:15px; }
-        .mp-t2 { font-size:12px; margin-top:1px; }
+      .mp-x { position:fixed; top:8px; right:10px; z-index:5; background:#ffffff14; border:0; color:#c9c9c9; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; cursor:pointer; font-size:14px; }
+      .mp-x:hover { background:#ffffff2a; color:#fff; }
+      /* fenêtre moyenne : on serre déjà */
+      @media (max-height:400px) {
+        .mp-cv { width:min(96px,22vh); border-radius:8px; box-shadow:none; }
+        .mp-cv .ph .ic { font-size:26px; }
+        .mp-head { gap:12px; }
+        .mp-ctl { margin-top:8px; }
+      }
+      /* fenêtre aplatie (bande) : commandes ÉPINGLÉES à droite, barre de temps ÉPINGLÉE en bas — toujours visibles */
+      @media (max-height:320px) {
+        .mp-q { display:none; }
+        .mp-main { flex-direction:row; align-items:center; gap:12px; padding:10px 14px; position:relative; height:100vh; box-sizing:border-box; }
+        .mp-head { flex:1 1 auto; min-width:0; flex-wrap:nowrap; }
+        .mp-cv { width:clamp(38px,13vh,50px); border-radius:6px; box-shadow:none; }
+        .mp-cv .ph .ic { font-size:16px; }
+        .mp-t1 { font-size:14px; }
+        .mp-t2 { font-size:11.5px; margin-top:1px; }
         .mp-spacer { display:none; }
-        .mp-ctl { order:2; margin:0; gap:8px; }
-        .mp-ctl button { width:34px; height:34px; font-size:16px; }
-        .mp-ctl .p-play { width:42px; height:42px; font-size:19px; }
-        .mp-prog { order:3; flex:1 1 100%; margin:2px 0 0; }
+        .mp-ctl { position:absolute; right:12px; top:50%; transform:translateY(-50%); margin:0; gap:6px; }
+        .mp-ctl button { width:32px; height:32px; font-size:15px; }
+        .mp-ctl .p-play { width:40px; height:40px; font-size:18px; }
+        .mp-prog { position:absolute; left:14px; right:110px; bottom:5px; margin:0; }
+        .mp-prog input[type=range] { height:3px; }
+      }
+      /* fenêtre minuscule en largeur : commandes sous le titre */
+      @media (max-width:300px) and (max-height:320px) {
+        .mp-main { flex-wrap:wrap; align-content:center; }
+        .mp-ctl { position:static; transform:none; flex:1 1 100%; justify-content:center; }
+        .mp-prog { position:static; flex:1 1 100%; }
       }`
     w.document.head.append(st);
     w.document.body.innerHTML = `
@@ -854,7 +871,8 @@ async function popoutDoc() {
           </div>
         </div>
         <div class="mp-q"><div class="mp-qh">File d'attente</div><div class="mp-qs"></div><div class="mp-ql"></div></div>
-      </div>`;
+      </div>
+      <button class="mp-x" aria-label="Fermer le mini-lecteur">${icon("close")}</button>`;
     bindControls(w.document);
     w.document.querySelectorAll(".p-seek").forEach(bindSeek);
     w.document.querySelector(".mp-ql")?.addEventListener("click", (e) => {
@@ -862,10 +880,11 @@ async function popoutDoc() {
       if (row) player.jump(+row.dataset.qi);
     });
     renderTrack(); renderState(); renderTime(); renderPipQueue();
+    w.document.querySelector(".mp-x")?.addEventListener("click", () => w.close());
     w.addEventListener("pagehide", () => {
       if (pipWin === w) pipWin = null;
       renderState();
-      if (player.hasTrack) togglePip(true);
+      togglePip(false); // fermé = fermé : rien ne se rouvre tout seul
     });
   } catch {
     // pas de Document PiP ici : fenêtre vidéo PiP (boutons Chrome) puis carte dans la page

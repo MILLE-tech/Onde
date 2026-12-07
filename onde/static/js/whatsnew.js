@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.4.17": [
+    ["close", "Mini-lecteur : boutons toujours visibles", "Les commandes sont épinglées : quelle que soit la taille ou la forme de la fenêtre (même une bande de 200px), play, précédent, suivant et la barre de temps restent à l'écran. Nouveau bouton ✕ dans la fenêtre, et quand tu fermes, plus rien ne se rouvre tout seul."],
+  ],
   "1.4.16": [
     ["expand", "Mini-lecteur : s'adapte à toutes les formes", "Redimensionne la fenêtre comme tu veux : pochette, textes et boutons se resserrent automatiquement, et en fenêtre aplatie tout passe en mode compact sur une ligne — les boutons ne sortent plus jamais de l'écran."],
   ],
