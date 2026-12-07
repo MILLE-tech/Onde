@@ -69,7 +69,7 @@ def _flag(name: str, default: bool) -> bool:
 
 
 APP_NAME = "LOOM"
-VERSION = "1.5.6"
+VERSION = "1.5.7"
 
 MUSIC_DIR = _path("LOOM_MUSIC_DIR", _default_music_dir())
 EXTRA_DIRS = [

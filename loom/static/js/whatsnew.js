@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.5.7": [
+    ["video", "Lecteur vidéo complet + lectures plus solides", "La bibliothèque de lecture vidéo embarque maintenant la version complète (elle gérait mal la combinaison image + son). Côté podcasts : quand un épisode bute sur un petit raté réseau, la lecture se relance au lieu de déclarer le titre illisible."],
+  ],
   "1.5.6": [
     ["check", "Compte YouTube : format de fichier vérifié", "Si le fichier cookies déposé n'est pas au bon format, l'appli le signale clairement et la recherche continue de marcher sans compte, au lieu de tout bloquer."],
   ],

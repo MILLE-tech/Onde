@@ -901,9 +901,13 @@ export class Player extends EventTarget {
     if (code === 3 || code === 4) {
       // Erreur de « format » : soit le fichier est vraiment illisible, soit le Wi-Fi a coupé
       // pile au changement de titre. On vérifie que le serveur répond avant de passer au suivant.
+      // NB : la sonde doit viser la BONNE route (podcast/net ont des flux dédiés, pas /api/tracks).
+      const cur = this.current;
+      const isRemote = !!(cur && (cur.pod || cur.net));
       let reachable = false, status = 0;
       try {
-        const r = await fetch(`/api/tracks/${this.currentId}/stream`, { headers: { Range: "bytes=0-1" }, cache: "no-store" });
+        const probeUrl = isRemote ? this._remoteSrc(this.currentId) : `/api/tracks/${this.currentId}/stream`;
+        const r = await fetch(probeUrl, { headers: { Range: "bytes=0-1" }, cache: "no-store" });
         reachable = true;
         status = r.status;
       } catch { /* réseau indisponible */ }
@@ -912,12 +916,14 @@ export class Player extends EventTarget {
         return;
       }
       if (reachable && status === 404) { // fichier absent du serveur : on saute, sans accuser le format
-        this.dispatchEvent(new CustomEvent("problem", { detail: "Ce titre est introuvable sur le serveur — titre suivant." }));
+        this.dispatchEvent(new CustomEvent("problem", {
+          detail: (isRemote ? "Ce flux est indisponible" : "Ce titre est introuvable sur le serveur") + " — titre suivant." }));
         if (this.index + 1 < this.queue.length) this.next(false);
         return;
       }
       if (reachable && status >= 500) { this._reload(); return; } // panne passagère du serveur : on réessaie
       if (reachable) {
+        if (isRemote) { this._reload(); return; } // le flux répond : petit raté, on relance
         const t = this.current;
         if (t && t.ext && canPlayExt(t.ext) && !src.includes("t=1")) {
           // le navigateur croyait savoir lire ce format : on réessaie avec la version convertie
