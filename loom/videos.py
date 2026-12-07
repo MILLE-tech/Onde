@@ -36,14 +36,50 @@ def cookies_path():
 
 
 def account() -> dict:
-    """État de la connexion YouTube : {connected: bool}."""
-    return {"connected": cookies_path().exists()}
+    """État de la connexion YouTube : {connected, valid} (valid = fichier au bon format ?)."""
+    p = cookies_path()
+    if not p.exists():
+        return {"connected": False, "valid": True}
+    return {"connected": True, "valid": _cookies_looks_valid(p)}
+
+
+def _cookies_looks_valid(p) -> bool:
+    """Format Netscape attendu : des lignes domaine + 6 champs séparés par des tabulations."""
+    try:
+        with open(p, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                return len(line.split("\t")) >= 6
+    except OSError:
+        pass
+    return False
 
 
 def _cookies_opts() -> dict:
     """Les cookies du compte Google, pour les vidéos privées / limite d'âge / abonnements."""
     p = cookies_path()
     return {"cookiefile": str(p)} if p.exists() else {}
+
+
+def _extract(what: str, opts: dict):
+    """extract_info yt-dlp ; si les cookies sont invalides, on réessaie sans (la recherche
+    normale doit marcher quoi qu'il arrive) et on prévient avec un message clair."""
+    import yt_dlp
+
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl.extract_info(what, download=False), True
+    except Exception as exc:
+        if not opts.get("cookiefile") or "cookie" not in str(exc).lower():
+            raise
+        clean = {k: v for k, v in opts.items() if k != "cookiefile"}
+        with yt_dlp.YoutubeDL(clean) as ydl:
+            info = ydl.extract_info(what, download=False)
+        raise ValueError("Ton fichier cookies.txt n\'est pas au bon format (Netscape attendu) : "
+                         "la recherche marche sans compte. Ré-exporte-le avec l\'extension "
+                         "« Get cookies.txt LOCALLY » (bouton Export).") from exc
 
 
 def _pick_hls_pair(formats: list[dict]):
@@ -79,15 +115,12 @@ def search(query: str, n: int = 16) -> list[dict]:
     query = (query or "").strip()
     if not query:
         raise ValueError("Recherche vide")
-    import yt_dlp
-
     opts = {
         "quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True,
         "extract_flat": "in_playlist", "playlistend": max(4, min(int(n), 30)),
         "socket_timeout": 15, **_cookies_opts(),
     }
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(f"ytsearch{max(4, min(int(n), 30))}:{query}", download=False)
+    info, _ = _extract(f"ytsearch{max(4, min(int(n), 30))}:{query}", opts)
     out = []
     for e in (info or {}).get("entries") or []:
         if not e or not e.get("id"):
@@ -110,14 +143,11 @@ def resolve(vid: str) -> dict:
         hit = _cache.get(vid)
         if hit and now - hit[0] < _TTL:
             return hit[1]
-    import yt_dlp
-
     opts = {
         "quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
         "socket_timeout": 15, **_cookies_opts(),
     }
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+    info, _ = _extract(f"https://www.youtube.com/watch?v={vid}", opts)
     video, audio = _pick_hls_pair(info.get("formats") or [])
     if not video:
         raise RuntimeError("Flux HLS indisponible pour cette vidéo")

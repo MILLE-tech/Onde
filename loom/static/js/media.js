@@ -35,6 +35,10 @@ export async function videosView(el) {
   const results = $("#vids-results", el);
   // état du compte YouTube (cookies.txt déposé dans le dossier data ?)
   api.get("/api/videos/account").then((a) => {
+    if (a.connected && a.valid === false) {
+      $("#vids-acct", el).innerHTML = "🟠 Fichier cookies détecté mais pas au bon format (Netscape attendu) — la recherche marche sans compte. Ré-exporte avec l\'extension « Get cookies.txt LOCALLY » (bouton <b>Export</b>) et remplace le fichier.";
+      return;
+    }
     $("#vids-acct", el).innerHTML = a.connected
       ? `🟢 Compte YouTube connecté — vidéos privées, limites d'âge et abonnements débloqués.`
       : `⚪ Compte YouTube non connecté (la recherche marche quand même). Pour connecter ton compte :

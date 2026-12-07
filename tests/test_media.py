@@ -250,11 +250,16 @@ def test_videos_account_route(fresh_db, monkeypatch, tmp_path):
 
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     c = TestClient(main.app)
-    assert c.get("/api/videos/account").json() == {"connected": False}
-    (tmp_path / "cookies.txt").write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
-    assert c.get("/api/videos/account").json() == {"connected": True}
-    # les options yt-dlp intègrent bien le fichier
+    assert c.get("/api/videos/account").json() == {"connected": False, "valid": True}
+    # fichier au bon format Netscape (lignes domaine + 6+ champs tabulés)
+    (tmp_path / "cookies.txt").write_text(
+        "# Netscape HTTP Cookie File\n"
+        ".youtube.com\tTRUE\t/\tTRUE\t0\tLOGIN\tok\n", encoding="utf-8")
+    assert c.get("/api/videos/account").json() == {"connected": True, "valid": True}
     assert videos._cookies_opts()["cookiefile"] == str(tmp_path / "cookies.txt")
+    # fichier pas au bon format (ex. export JSON ou HTML) : connecté mais invalide
+    (tmp_path / "cookies.txt").write_text('{"cookies": []}\n', encoding="utf-8")
+    assert c.get("/api/videos/account").json() == {"connected": True, "valid": False}
 
 
 def test_video_master_playlist_has_audio(fresh_db, monkeypatch):

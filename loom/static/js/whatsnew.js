@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.5.6": [
+    ["check", "Compte YouTube : format de fichier vérifié", "Si le fichier cookies déposé n'est pas au bon format, l'appli le signale clairement et la recherche continue de marcher sans compte, au lieu de tout bloquer."],
+  ],
   "1.5.5": [
     ["video", "Le son des vidéos est de retour", "YouTube sépare l'image et le son dans ses flux : la lecture n'embarquait que l'image. Les deux sont maintenant combinés automatiquement — image ET son dans chaque vidéo."],
   ],
