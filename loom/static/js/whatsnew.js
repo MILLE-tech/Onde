@@ -3,6 +3,9 @@ import { esc, icon, storage } from "./util.js";
 import { openModal } from "./ui.js";
 
 const NEWS = {
+  "1.5.4": [
+    ["mic", "Podcasts en français + compte YouTube en option", "La recherche de podcasts fouille maintenant le catalogue français d'Apple. Côté vidéos, tu peux connecter ton compte Google (fichier cookies déposé sur le NAS) pour débloquer les vidéos privées et les limites d'âge — la page Vidéos t'explique comment, en 4 étapes."],
+  ],
   "1.5.3": [
     ["check", "Podcasts réparés + Vidéos plus bavardes", "Les épisodes de podcasts refusaient de se lancer (une adresse mal formée) : c'est corrigé. Côté vidéos, si un flux ne démarre pas, un message clair s'affiche dans la fenêtre au lieu de rester bloqué, et la lecture se relance toute seule en cas de petit pépin réseau."],
   ],

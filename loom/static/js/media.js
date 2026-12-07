@@ -28,10 +28,22 @@ export async function videosView(el) {
       <button class="btn white" type="submit">${icon("search")} Chercher</button>
     </form>
     <p class="muted" id="vids-hint">Clique une vidéo pour la regarder ici, sans quitter Loom. « Télécharger l'audio » l'ajoute à ta bibliothèque.</p>
+    <div class="vid-acct muted" id="vids-acct"></div>
     <div id="vids-results" class="vids-grid"><div class="muted" style="grid-column:1/-1">Tape une recherche pour commencer ✨</div></div>
   </div>`;
 
   const results = $("#vids-results", el);
+  // état du compte YouTube (cookies.txt déposé dans le dossier data ?)
+  api.get("/api/videos/account").then((a) => {
+    $("#vids-acct", el).innerHTML = a.connected
+      ? `🟢 Compte YouTube connecté — vidéos privées, limites d'âge et abonnements débloqués.`
+      : `⚪ Compte YouTube non connecté (la recherche marche quand même). Pour connecter ton compte :
+         <details class="vid-acct-help"><summary>Comment connecter mon compte ?</summary>
+         <ol><li>Sur ton PC, installe l'extension Chrome <b>« Get cookies.txt LOCALLY »</b></li>
+         <li>Ouvre <b>youtube.com</b> (connecté à ton compte), clique l'extension → <b>Export</b> (format Netscape)</li>
+         <li>Sur le NAS, dépose le fichier : <code>sudo cp cookies.txt /mnt/tank/docker/onde/data/cookies.txt</code></li>
+         <li>Relance une recherche ici — c'est connecté 🎉</li></ol></details>`;
+  }).catch(() => {});
   const openVideo = (v) => {
     let hls = null;
     const modal = openModal({ title: v.title, wide: true, onClose: () => { try { hls?.destroy(); } catch {} }, body: `<div class="vid-player">
@@ -130,6 +142,7 @@ export async function podcastsView(el) {
       <input class="field" id="pods-q" placeholder="Chercher un podcast par son nom…" autocomplete="off" maxlength="120">
       <button class="btn white" type="submit">${icon("search")} Chercher</button>
     </form>
+    <p class="muted" id="pods-hint">Catalogue français 🇫🇷 — cherche un podcast, abonne-toi en un clic. Ou colle une adresse RSS en dessous.</p>
     <div id="pods-results" class="pods-grid"><div class="muted">Cherche un podcast ci-dessus, abonne-toi en un clic ✨</div></div>
     <details class="pods-rss">
       <summary class="muted">Tu as déjà l'adresse RSS du flux ? Coller un lien à la main</summary>

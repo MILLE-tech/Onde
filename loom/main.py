@@ -1637,7 +1637,7 @@ def podcasts_search(q: str = ""):
         raise HTTPException(400, "Tape un nom de podcast")
     import urllib.parse
     url = "https://itunes.apple.com/search?" + urllib.parse.urlencode(
-        {"media": "podcast", "term": q, "limit": 24})
+        {"media": "podcast", "term": q, "limit": 24, "country": "FR", "lang": "fr_fr"})
     try:
         data = net.get_json(url, deadline=15.0)
     except Exception as exc:
@@ -1805,6 +1805,12 @@ def videos_proxy(request: Request, u: str = ""):
         raise HTTPException(400, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"Flux vidéo indisponible : {exc}")
+
+
+@app.get("/api/videos/account")
+def videos_account():
+    """État de la connexion YouTube (cookies.txt déposé dans le dossier data ?)."""
+    return J(videos.account())
 
 
 @app.get("/api/videos/{vid}/stream")

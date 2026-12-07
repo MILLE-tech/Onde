@@ -26,6 +26,25 @@ _lock = threading.Lock()
 # variante la plus haute <= 720p et on relaie les morceaux par le serveur.
 _PROXY_HOSTS = ("googlevideo.com", "youtube.com", "ytimg.com")
 
+_COOKIES_NAME = "cookies.txt"
+
+
+def cookies_path():
+    """Le fichier cookies du compte YouTube, s'il est déposé dans le dossier data."""
+    from . import config
+    return config.DATA_DIR / _COOKIES_NAME
+
+
+def account() -> dict:
+    """État de la connexion YouTube : {connected: bool}."""
+    return {"connected": cookies_path().exists()}
+
+
+def _cookies_opts() -> dict:
+    """Les cookies du compte Google, pour les vidéos privées / limite d'âge / abonnements."""
+    p = cookies_path()
+    return {"cookiefile": str(p)} if p.exists() else {}
+
 
 def _pick_hls(formats: list[dict]) -> str | None:
     """L'URL de la playlist HLS la plus haute en qualité <= 720p (ou la meilleure dispo)."""
@@ -55,7 +74,7 @@ def search(query: str, n: int = 16) -> list[dict]:
     opts = {
         "quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True,
         "extract_flat": "in_playlist", "playlistend": max(4, min(int(n), 30)),
-        "socket_timeout": 15,
+        "socket_timeout": 15, **_cookies_opts(),
     }
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(f"ytsearch{max(4, min(int(n), 30))}:{query}", download=False)
@@ -85,7 +104,7 @@ def resolve(vid: str) -> dict:
 
     opts = {
         "quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
-        "socket_timeout": 15,
+        "socket_timeout": 15, **_cookies_opts(),
     }
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)

@@ -1754,6 +1754,11 @@ img.cover-img:not(.ld) { opacity: 0; }
 .vid-t { font-weight: 600; font-size: 13.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vid-c { font-size: 12px; color: var(--muted); }
 .vid-player video { width: 100%; max-height: 62vh; border-radius: 10px; background: #000; display: block; }
+.vid-acct { padding: 6px 0 2px; font-size: 13px; }
+.vid-acct-help { margin-top: 6px; }
+.vid-acct-help summary { cursor: pointer; font-weight: 700; color: var(--text); }
+.vid-acct-help ol { margin: 8px 0 2px; padding-left: 20px; display: grid; gap: 4px; }
+.vid-acct-help code { background: var(--elev-2); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
 .vid-err { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255,80,80,.12); border: 1px solid rgba(255,80,80,.35); color: #ffb4b4; font-size: 13px; font-weight: 600; }
 html[data-mode="light"] .vid-err { background: #fdeaea; border-color: #e5b4b4; color: #8c2b2b; }
 .vid-meta { display: flex; flex-direction: column; gap: 2px; padding: 10px 2px 0; font-size: 13px; }

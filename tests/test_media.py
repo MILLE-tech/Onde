@@ -225,3 +225,33 @@ def test_video_proxy_without_range_is_200(fresh_db, monkeypatch):
     seg = "https://rr4---sn-a5mlrnek.googlevideo.com/videoplayback/id/abc/seg.ts"
     r = c.get(f"/api/videos/proxy?u={quote(seg, safe='')}")
     assert r.status_code == 200
+
+
+def test_podcasts_search_is_french(fresh_db, monkeypatch):
+    """La recherche catalogue doit viser le store français (country=FR)."""
+    from loom import net
+
+    seen = {}
+
+    def fake_get_json(url, **kw):
+        seen["url"] = url
+        return {"results": []}
+
+    monkeypatch.setattr(net, "get_json", fake_get_json)
+    c = TestClient(main.app)
+    r = c.get("/api/podcasts/search", params={"q": "transfert"})
+    assert r.status_code == 200
+    assert "country=FR" in seen["url"]
+
+
+def test_videos_account_route(fresh_db, monkeypatch, tmp_path):
+    """Le statut du compte YouTube dépend de la présence de cookies.txt dans data."""
+    from loom import config, videos
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    c = TestClient(main.app)
+    assert c.get("/api/videos/account").json() == {"connected": False}
+    (tmp_path / "cookies.txt").write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+    assert c.get("/api/videos/account").json() == {"connected": True}
+    # les options yt-dlp intègrent bien le fichier
+    assert videos._cookies_opts()["cookiefile"] == str(tmp_path / "cookies.txt")
